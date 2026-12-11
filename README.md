@@ -2,9 +2,9 @@
 
 Connect Wolfwire through OpenCode's normal provider login. The plugin discovers the active chat and image models and shows the capabilities advertised by Wolfwire, including reasoning levels and image sizes.
 
-## Install the private preview
+## Install
 
-Use OpenCode V2. The preview requires GitHub access to this private repo and a Wolfwire API key. On the machine running the OpenCode server, Git must already be able to authenticate to GitHub over HTTPS.
+Use OpenCode V2 and a Wolfwire API key. Install on the machine running the OpenCode server.
 
 ```sh
 opencode plugin add git+https://github.com/James-Wolfley/opencode-wolfwire.git
@@ -27,7 +27,7 @@ npm test
 npm pack --dry-run
 ```
 
-Tests use synthetic data and never need a Wolfwire key. Commit the updated `dist/` files when changing the source so OpenCode can install directly from Git with install scripts disabled. The package excludes tests and development tooling. The manifest blocks npm publishing during the private preview.
+Tests use synthetic data and never need a Wolfwire key. Commit the updated `dist/` files when changing the source so OpenCode can install directly from Git with install scripts disabled. The package excludes tests and development tooling. The plugin is distributed through GitHub.
 
 ## Credentials and privacy
 
