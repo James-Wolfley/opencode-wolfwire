@@ -1,0 +1,23 @@
+{
+  "name": "opencode-wolfwire",
+  "version": "0.1.0",
+  "description": "Wolfwire provider for OpenCode",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "exports": {
+    ".": "./index.js"
+  },
+  "files": [
+    "index.js",
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "test": "npm run build && node --test"
+  },
+  "devDependencies": {
+    "@opencode/plugin": "2.5.1",
+    "typescript": "5.8.2"
+  }
+}
