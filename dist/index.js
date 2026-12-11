@@ -1,0 +1,112 @@
+import { BASE_URL, discover, ID, providerID } from "./catalog.js";
+const REFRESH_INTERVAL = 60_000;
+export default {
+    id: "opencode-wolfwire",
+    async setup(ctx) {
+        await ctx.integration.transform((editor) => {
+            editor.update(ID, (integration) => { integration.name = "Wolfwire"; });
+            editor.method.update({ integrationID: ID, method: { type: "key", label: "Wolfwire API key" } });
+        });
+        const controller = new AbortController();
+        const signal = controller.signal;
+        const active = async () => {
+            const connection = await ctx.integration.connection.active(ID);
+            if (connection?.type !== "credential")
+                return;
+            const credential = await ctx.integration.connection.resolve(connection);
+            if (credential?.type === "key" && credential.key.trim())
+                return { connection, key: credential.key };
+        };
+        let inventory;
+        let published = "";
+        let pending = false;
+        let refreshing = false;
+        await ctx.provider.transform((editor) => {
+            if (!inventory || signal.aborted)
+                return;
+            editor.add({
+                info: {
+                    id: providerID,
+                    name: "Wolfwire",
+                    activation: "enabled",
+                    integrationID: ID,
+                    package: "@opencode/ai/providers/openai-compatible",
+                    settings: { baseURL: BASE_URL },
+                },
+                models: inventory.models,
+                sourceConnection: inventory.account.connection,
+            });
+        });
+        const sameAccount = (left, right) => left?.connection.id === right?.connection.id && left?.key === right?.key;
+        const publish = async () => {
+            if (signal.aborted)
+                return;
+            const signature = inventory ? JSON.stringify([inventory.account.connection.id, inventory.models]) : "";
+            if (signature === published)
+                return;
+            await ctx.provider.reload();
+            published = signature;
+        };
+        const refreshOnce = async () => {
+            const account = await active();
+            if (signal.aborted)
+                return;
+            if (!sameAccount(account, inventory?.account))
+                inventory = undefined;
+            await publish();
+            if (!account || signal.aborted)
+                return;
+            const result = await discover(account.key, signal);
+            if (signal.aborted)
+                return;
+            if (!sameAccount(account, await active())) {
+                pending = true;
+                return;
+            }
+            if (result.models)
+                inventory = { account, models: result.models };
+            else if (result.unauthorized)
+                inventory = undefined;
+            await publish();
+        };
+        const refresh = async () => {
+            pending = true;
+            if (refreshing || signal.aborted)
+                return;
+            refreshing = true;
+            try {
+                while (pending && !signal.aborted) {
+                    pending = false;
+                    try {
+                        await refreshOnce();
+                    }
+                    catch {
+                        // Keep the last catalog during transient outages. Never log credentials or response bodies.
+                    }
+                }
+            }
+            finally {
+                refreshing = false;
+            }
+        };
+        void refresh();
+        const timer = setInterval(() => void refresh(), REFRESH_INTERVAL);
+        void (async () => {
+            try {
+                for await (const event of ctx.event.subscribe({ signal })) {
+                    if (event.type === "credential.updated" ||
+                        (event.type === "credential.switched" && event.data.integrationID === ID))
+                        void refresh();
+                }
+            }
+            catch {
+                // Polling still refreshes the catalog if the event stream closes.
+            }
+        })();
+        return () => {
+            controller.abort();
+            clearInterval(timer);
+            inventory = undefined;
+        };
+    },
+};

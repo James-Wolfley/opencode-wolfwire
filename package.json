@@ -13,8 +13,8 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsc",
-    "test": "npm run build && node --test"
+    "compile": "tsc",
+    "test": "npm run compile && node --test"
   },
   "devDependencies": {
     "@opencode/plugin": "2.5.1",

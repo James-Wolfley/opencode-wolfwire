@@ -1,0 +1,101 @@
+export const ID = "wolfwire";
+export const BASE_URL = "https://inference.jameswolfley.com/v1";
+export const providerID = ID;
+const safeID = /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/;
+function record(value) {
+    return value && typeof value === "object" && !Array.isArray(value)
+        ? value : {};
+}
+function strings(value, pattern) {
+    if (!Array.isArray(value))
+        return [];
+    return [...new Set(value.filter((item) => typeof item === "string" && pattern.test(item)))];
+}
+function tokens(value) {
+    return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : undefined;
+}
+function perMillion(value) {
+    const rate = typeof value === "number" || typeof value === "string" ? Number(value) * 1_000_000 : 0;
+    return (Number.isFinite(rate) && rate >= 0 ? rate : 0);
+}
+export function parseCatalog(payload) {
+    const { data } = record(payload);
+    if (!Array.isArray(data))
+        throw new Error("Wolfwire returned an invalid model list");
+    const models = new Map();
+    for (const item of data) {
+        const entry = record(item);
+        if (typeof entry.id !== "string" || !safeID.test(entry.id) || models.has(entry.id))
+            continue;
+        const id = entry.id;
+        const info = record(entry.model_info);
+        const base = {
+            id, modelID: id, providerID, name: entry.id,
+            time: { released: 0 },
+            cost: [],
+            status: "active",
+            enabled: true,
+            limit: { context: 128_000, output: 16_384 },
+        };
+        if (entry.mode === "image") {
+            models.set(id, {
+                ...base,
+                type: "image",
+                package: "@opencode/ai/providers/openai-compatible/images",
+                capabilities: {
+                    tools: false,
+                    input: info.supports_image_editing === true ? ["text", "image"] : ["text"],
+                    output: info.output_format === "png" ? ["image/png"] : ["image"],
+                },
+                variants: strings(info.sizes, /^[1-9]\d*x[1-9]\d*$/).map((size) => ({
+                    id: (size === "1024x1024" ? "fast" : size),
+                    settings: { size },
+                })),
+            });
+            continue;
+        }
+        const levels = strings(info.reasoning_effort_levels, safeID);
+        const pricing = record(entry.pricing);
+        const context = tokens(info.context_window) ?? tokens(info.max_input_tokens) ?? base.limit.context;
+        models.set(id, {
+            ...base,
+            capabilities: {
+                tools: info.supports_function_calling === true,
+                input: info.supports_image_input === true || info.supports_vision === true ? ["text", "image"] : ["text"],
+                output: ["text"],
+            },
+            variants: levels.map((effort) => ({
+                id: effort,
+                body: { reasoning_effort: effort },
+            })),
+            limit: {
+                context,
+                input: Math.min(tokens(info.max_input_tokens) ?? context, context),
+                output: Math.min(tokens(info.max_output_tokens) ?? base.limit.output, context),
+            },
+            ...(levels.length || info.supports_reasoning === true
+                ? { compatibility: { reasoningField: "reasoning_content" } }
+                : {}),
+            ...(entry.pricing ? {
+                cost: [{
+                        input: perMillion(pricing.prompt),
+                        output: perMillion(pricing.completion),
+                        cache: { read: perMillion(pricing.input_cache_read), write: perMillion(pricing.input_cache_write) },
+                    }],
+            } : {}),
+        });
+    }
+    return [...models.values()].sort((a, b) => a.id.localeCompare(b.id));
+}
+export async function discover(key, signal) {
+    const response = await fetch(`${BASE_URL}/models`, {
+        headers: { Authorization: `Bearer ${key}`, Accept: "application/json" },
+        redirect: "error",
+        signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
+    });
+    if (!response.ok) {
+        await response.body?.cancel();
+        return { unauthorized: response.status === 401 || response.status === 403 };
+    }
+    return { models: parseCatalog(await response.json()) };
+}
