@@ -20,6 +20,13 @@ mkdir -p "$config_dir/plugins"
 ln -s "$PWD" "$config_dir/plugins/opencode-wolfwire"
 ```
 
+If you use GitHub CLI authentication over HTTPS, replace the `git clone` line with:
+
+```sh
+git -c credential.helper= -c 'credential.helper=!gh auth git-credential' clone \
+  https://github.com/James-Wolfley/opencode-wolfwire.git "$HOME/Projects/opencode-wolfwire"
+```
+
 OpenCode discovers the plugin from that directory. If you're already running OpenCode, reopen it so the server loads the plugin.
 
 ```sh
