@@ -50,9 +50,7 @@ test("registers normal key login, updates discovery and transport together, and 
       },
     },
   }
-  const fetch = t.mock.method(globalThis, "fetch", async () => Response.json({
-    data: [{ id: "example-chat", model_info: {} }],
-  }))
+  const fetch = t.mock.method(globalThis, "fetch", async () => Response.json({ data: [{ id: "example-chat" }] }))
   const dispose = await wolfwire.setup(ctx)
   t.after(dispose)
   const reloads = on(events, "reloaded", { signal: AbortSignal.timeout(5_000) })
