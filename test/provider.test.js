@@ -2,11 +2,13 @@ import assert from "node:assert/strict"
 import { EventEmitter, on } from "node:events"
 import test from "node:test"
 import wolfwire from "../index.js"
+import { BASE_URL } from "../dist/catalog.js"
 
-test("registers normal key login, publishes discovery under that account, and withdraws it on logout", async (t) => {
+test("registers normal key login, updates discovery and transport together, and withdraws on logout", async (t) => {
   const events = new EventEmitter()
   const connection = { type: "credential", id: "sample-account" }
   const key = "unit-test-placeholder"
+  let endpoint
   let signedIn = false
   let provider
   let render
@@ -22,13 +24,16 @@ test("registers normal key login, publishes discovery under that account, and wi
         method: {
           update({ integrationID, method }) {
             assert.equal(integrationID, "wolfwire")
-            assert.deepEqual(method, { type: "key", label: "Wolfwire API key" })
+            assert.equal(method.type, "key")
+            assert.equal(method.label, "Wolfwire API key")
+            assert.equal(method.form[0].key, "endpoint")
+            assert.notEqual(method.form[0].required, true)
           },
         },
       }),
       connection: {
         active: async () => signedIn ? connection : undefined,
-        resolve: async () => ({ type: "key", key }),
+        resolve: async () => ({ type: "key", key, metadata: { endpoint } }),
       },
     },
     provider: {
@@ -36,7 +41,7 @@ test("registers normal key login, publishes discovery under that account, and wi
       async reload() {
         provider = undefined
         render({ add: (entry) => { provider = entry } })
-        events.emit("reloaded")
+        events.emit("reloaded", provider)
       },
     },
     event: {
@@ -57,13 +62,25 @@ test("registers normal key login, publishes discovery under that account, and wi
   await reloads.next()
   assert.equal(provider.info.id, "wolfwire")
   assert.equal(provider.info.integrationID, "wolfwire")
+  assert.equal(provider.info.settings.baseURL, BASE_URL)
   assert.equal(provider.models[0].id, "example-chat")
   assert.deepEqual(provider.sourceConnection, connection)
   assert.ok(!JSON.stringify(provider).includes(key))
+
+  endpoint = "https://gateway.example.com"
+  events.emit("credential", { type: "credential.updated" })
+  assert.deepEqual((await reloads.next()).value, [undefined])
+  const [updated] = (await reloads.next()).value
+  assert.equal(updated.info.settings.baseURL, `${endpoint}/v1`)
+  assert.equal(updated.models[0].id, "example-chat")
+  assert.deepEqual(updated.sourceConnection, connection)
 
   signedIn = false
   events.emit("credential", { type: "credential.updated" })
   await reloads.next()
   assert.equal(provider, undefined)
-  assert.equal(fetch.mock.callCount(), 1)
+  assert.deepEqual(fetch.mock.calls.map(({ arguments: [url] }) => url), [
+    `${BASE_URL}/models`,
+    `${endpoint}/v1/models`,
+  ])
 })

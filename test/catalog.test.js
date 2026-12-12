@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { BASE_URL, discover, parseCatalog } from "../dist/catalog.js"
+import { BASE_URL, discover, endpointBaseURL, parseCatalog } from "../dist/catalog.js"
 
 test("maps model metadata into exact reasoning variants and image capabilities", () => {
   const [chat, image] = parseCatalog({
@@ -49,13 +49,37 @@ test("basic discovery stays usable and does not trust routing fields from catalo
   assert.throws(() => parseCatalog({ error: "unavailable" }), /invalid model list/)
 })
 
-test("discovery uses one fixed endpoint, rejects redirects and treats a revoked key as unauthorized", async (t) => {
+test("endpoint overrides accept HTTPS origins and /v1 bases without embedded secrets or URL options", () => {
+  assert.equal(endpointBaseURL(undefined), BASE_URL)
+  assert.equal(endpointBaseURL("  "), BASE_URL)
+  assert.equal(endpointBaseURL(" https://gateway.example.com:8443/ "), "https://gateway.example.com:8443/v1")
+  assert.equal(endpointBaseURL("https://gateway.example.com/proxy/v1/"), "https://gateway.example.com/proxy/v1")
+  for (const invalid of [
+    "http://gateway.example.com",
+    "https://user:secret@gateway.example.com/v1",
+    "https://gateway.example.com/v1?key=secret",
+    "https://gateway.example.com/v1#fragment",
+    "https://gateway.example.com/v1/chat/completions",
+    "https://",
+    123,
+  ]) {
+    assert.equal(endpointBaseURL(invalid), undefined, String(invalid))
+  }
+})
+
+test("discovery uses the selected endpoint, rejects redirects and treats a revoked key as unauthorized", async (t) => {
   const token = "unit-test-placeholder"
-  t.mock.method(globalThis, "fetch", async (url, options) => {
-    assert.equal(url, `${BASE_URL}/models`)
+  const fetch = t.mock.method(globalThis, "fetch", async (_url, options) => {
     assert.equal(options.headers.Authorization, `Bearer ${token}`)
     assert.equal(options.redirect, "error")
     return new Response("ignored", { status: 401 })
   })
-  assert.deepEqual(await discover(token, new AbortController().signal), { unauthorized: true })
+  const signal = new AbortController().signal
+  const override = endpointBaseURL("https://gateway.example.com")
+  assert.deepEqual(await discover(token, signal), { unauthorized: true })
+  assert.deepEqual(await discover(token, signal, override), { unauthorized: true })
+  assert.deepEqual(fetch.mock.calls.map(({ arguments: [url] }) => url), [
+    `${BASE_URL}/models`,
+    "https://gateway.example.com/v1/models",
+  ])
 })

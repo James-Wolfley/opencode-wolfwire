@@ -1,11 +1,25 @@
-import { BASE_URL, discover, ID, providerID } from "./catalog.js";
+import { BASE_URL, discover, endpointBaseURL, ID, providerID } from "./catalog.js";
 const REFRESH_INTERVAL = 60_000;
 export default {
     id: "opencode-wolfwire",
     async setup(ctx) {
         await ctx.integration.transform((editor) => {
             editor.update(ID, (integration) => { integration.name = "Wolfwire"; });
-            editor.method.update({ integrationID: ID, method: { type: "key", label: "Wolfwire API key" } });
+            editor.method.update({
+                integrationID: ID,
+                method: {
+                    type: "key",
+                    label: "Wolfwire API key",
+                    form: [{
+                            key: "endpoint",
+                            type: "string",
+                            format: "uri",
+                            title: "Endpoint URL (optional)",
+                            description: "Enter an HTTPS origin or /v1 base URL, or leave blank for Wolfwire's public endpoint.",
+                            placeholder: BASE_URL,
+                        }],
+                },
+            });
         });
         const controller = new AbortController();
         const signal = controller.signal;
@@ -14,8 +28,11 @@ export default {
             if (connection?.type !== "credential")
                 return;
             const credential = await ctx.integration.connection.resolve(connection);
-            if (credential?.type === "key" && credential.key.trim())
-                return { connection, key: credential.key };
+            if (credential?.type !== "key" || !credential.key.trim())
+                return;
+            const baseURL = endpointBaseURL(credential.metadata?.endpoint);
+            if (baseURL)
+                return { connection, key: credential.key, baseURL };
         };
         let inventory;
         let published = "";
@@ -31,17 +48,19 @@ export default {
                     activation: "enabled",
                     integrationID: ID,
                     package: "@opencode/ai/providers/openai-compatible",
-                    settings: { baseURL: BASE_URL },
+                    settings: { baseURL: inventory.account.baseURL },
                 },
                 models: inventory.models,
                 sourceConnection: inventory.account.connection,
             });
         });
-        const sameAccount = (left, right) => left?.connection.id === right?.connection.id && left?.key === right?.key;
+        const sameAccount = (left, right) => left?.connection.id === right?.connection.id && left?.key === right?.key && left?.baseURL === right?.baseURL;
         const publish = async () => {
             if (signal.aborted)
                 return;
-            const signature = inventory ? JSON.stringify([inventory.account.connection.id, inventory.models]) : "";
+            const signature = inventory
+                ? JSON.stringify([inventory.account.connection.id, inventory.account.baseURL, inventory.models])
+                : "";
             if (signature === published)
                 return;
             await ctx.provider.reload();
@@ -56,7 +75,7 @@ export default {
             await publish();
             if (!account || signal.aborted)
                 return;
-            const result = await discover(account.key, signal);
+            const result = await discover(account.key, signal, account.baseURL);
             if (signal.aborted)
                 return;
             if (!sameAccount(account, await active())) {

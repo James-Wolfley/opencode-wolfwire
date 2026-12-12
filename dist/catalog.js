@@ -2,6 +2,24 @@ export const ID = "wolfwire";
 export const BASE_URL = "https://inference.jameswolfley.com/v1";
 export const providerID = ID;
 const safeID = /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/;
+export function endpointBaseURL(endpoint) {
+    if (endpoint === undefined)
+        return BASE_URL;
+    if (typeof endpoint !== "string")
+        return;
+    const value = endpoint.trim();
+    if (!value)
+        return BASE_URL;
+    if (!/^https:\/\//i.test(value) || /[?#\\\s]/.test(value))
+        return;
+    const url = URL.parse(value);
+    if (!url || url.username || url.password)
+        return;
+    const path = url.pathname.replace(/\/+$/, "");
+    if (path && !path.endsWith("/v1"))
+        return;
+    return `${url.origin}${path || "/v1"}`;
+}
 function record(value) {
     return value && typeof value === "object" && !Array.isArray(value)
         ? value : {};
@@ -87,8 +105,8 @@ export function parseCatalog(payload) {
     }
     return [...models.values()].sort((a, b) => a.id.localeCompare(b.id));
 }
-export async function discover(key, signal) {
-    const response = await fetch(`${BASE_URL}/models`, {
+export async function discover(key, signal, baseURL = BASE_URL) {
+    const response = await fetch(`${baseURL}/models`, {
         headers: { Authorization: `Bearer ${key}`, Accept: "application/json" },
         redirect: "error",
         signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
