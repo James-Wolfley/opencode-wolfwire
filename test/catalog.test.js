@@ -83,3 +83,25 @@ test("discovery uses the selected endpoint, rejects redirects and treats a revok
     "https://gateway.example.com/v1/models",
   ])
 })
+
+test("custom endpoints can fill missing chat and image metadata without adding models", async (t) => {
+  const baseURL = "https://gateway.example.com/v1"
+  const fetch = t.mock.method(globalThis, "fetch", async (url) => {
+    if (url === `${baseURL}/models`) return Response.json({
+      data: [{ id: "chat" }, { id: "image", mode: "image" }],
+    })
+    assert.equal(url, `${baseURL}/model/info`)
+    return Response.json({ data: [
+      { model_name: "chat", model_info: { context_window: 262_144, supports_function_calling: true } },
+      { model_name: "image", model_info: { supports_image_editing: true, sizes: ["1024x1024"] } },
+      { model_name: "unlisted", model_info: {} },
+    ] })
+  })
+  const { models } = await discover("synthetic-key", new AbortController().signal, baseURL)
+  assert.deepEqual(models.map(model => model.id), ["chat", "image"])
+  assert.equal(models[0].limit.context, 262_144)
+  assert.equal(models[0].capabilities.tools, true)
+  assert.deepEqual(models[1].capabilities.input, ["text", "image"])
+  assert.equal(models[1].variants[0].id, "fast")
+  assert.equal(fetch.mock.calls[1].arguments[1].redirect, "error")
+})

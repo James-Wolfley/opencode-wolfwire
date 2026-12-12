@@ -38,7 +38,7 @@ function perMillion(value: unknown): Model.Info["cost"][number]["input"] {
   return (Number.isFinite(rate) && rate >= 0 ? rate : 0) as Model.Info["cost"][number]["input"]
 }
 
-export function parseCatalog(payload: unknown): Model.Info[] {
+export function parseCatalog(payload: unknown, details = new Map<string, unknown>()): Model.Info[] {
   const { data } = record(payload)
   if (!Array.isArray(data)) throw new Error("Wolfwire returned an invalid model list")
 
@@ -47,7 +47,7 @@ export function parseCatalog(payload: unknown): Model.Info[] {
     const entry = record(item)
     if (typeof entry.id !== "string" || !safeID.test(entry.id) || models.has(entry.id)) continue
     const id = entry.id as Model.ID
-    const info = record(entry.model_info)
+    const info = record(entry.model_info ?? details.get(entry.id))
     const base = {
       id, modelID: id, providerID, name: entry.id,
       time: { released: 0 },
@@ -109,14 +109,39 @@ export function parseCatalog(payload: unknown): Model.Info[] {
 }
 
 export async function discover(key: string, signal: AbortSignal, baseURL = BASE_URL) {
-  const response = await fetch(`${baseURL}/models`, {
+  const options: RequestInit = {
     headers: { Authorization: `Bearer ${key}`, Accept: "application/json" },
     redirect: "error",
     signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
-  })
+  }
+  const response = await fetch(`${baseURL}/models`, options)
   if (!response.ok) {
     await response.body?.cancel()
     return { unauthorized: response.status === 401 || response.status === 403 }
   }
-  return { models: parseCatalog(await response.json()) }
+  const payload: unknown = await response.json()
+  const { data } = record(payload)
+  const details = new Map<string, unknown>()
+  if (baseURL !== BASE_URL && Array.isArray(data) && data.some(item => {
+    const entry = record(item)
+    return typeof entry.id === "string" && entry.model_info == null
+  })) {
+    try {
+      const response = await fetch(`${baseURL}/model/info`, options)
+      if (response.ok) {
+        const { data: rows } = record(await response.json())
+        if (Array.isArray(rows)) {
+          for (const row of rows) {
+            const { model_name, model_info } = record(row)
+            if (typeof model_name === "string") details.set(model_name, model_info)
+          }
+        }
+      } else {
+        await response.body?.cancel()
+      }
+    } catch {
+      // Gateways without the optional metadata route still publish their basic catalog.
+    }
+  }
+  return { models: parseCatalog(payload, details) }
 }

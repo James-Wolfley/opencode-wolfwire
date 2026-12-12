@@ -25,7 +25,7 @@ The endpoint is saved with the OpenCode connection and used for discovery, chat,
 
 ## Model discovery
 
-Wolfwire reads the authenticated `/v1/models` catalog on login, account changes, and once a minute. Available models depend on the active Wolfwire workload. The gateway's `model_info` field supplies reasoning choices, token limits, tools, and image capabilities. Older gateways still list models, with basic capabilities until they supply that metadata.
+Wolfwire reads the authenticated `/v1/models` catalog on login, account changes, and once a minute. Available models depend on the active workload. Model metadata supplies reasoning choices, token limits, tools, and image capabilities. With a custom endpoint, Wolfwire also checks `/v1/model/info` if the catalog omits that metadata. Gateways without either source still list models with basic capabilities.
 
 If the catalog stays empty, check that Wolfwire is reachable, your key is active, and a workload is running. Reconnect through OpenCode if you need to replace the key.
 
