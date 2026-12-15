@@ -29,6 +29,22 @@ Wolfwire reads the authenticated `/v1/models` catalog on login, account changes,
 
 If the catalog stays empty, check that Wolfwire is reachable, your key is active, and a workload is running. Reconnect through OpenCode if you need to replace the key.
 
+## Text to speech
+
+The OpenCode plugin handles chat and images. It skips models marked `mode: speech` in either the catalog entry or `model_info`, so they won't appear as chat models in `/models`.
+
+To generate speech, use an OpenAI-compatible TTS client with your gateway's `/v1` base URL and API key. Choose a speech model from the authenticated `GET /v1/models` response. For example, if your gateway hosts `s2-pro` and the `sunny` voice, set `WOLFWIRE_BASE_URL` to the HTTPS base URL ending in `/v1` and `WOLFWIRE_API_KEY` to your key, then run:
+
+```sh
+curl -fsS "$WOLFWIRE_BASE_URL/audio/speech" \
+  -H "Authorization: Bearer $WOLFWIRE_API_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"s2-pro","voice":"sunny","input":"Good morning!","response_format":"wav"}' \
+  -o greeting.wav
+```
+
+Voice names depend on the gateway. Use the same configured voice on each request for a consistent speaker. When the speech model is busy, the gateway can queue requests. If the queue fills, wait before retrying an HTTP `429`.
+
 ## Development
 
 ```sh
