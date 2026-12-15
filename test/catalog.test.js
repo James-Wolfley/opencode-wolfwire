@@ -39,6 +39,8 @@ test("basic discovery stays usable and does not trust routing fields from catalo
     data: [
       { id: "chat", package: "untrusted", settings: { baseURL: "https://example.invalid" } },
       { id: "chat" }, { id: "bad#variant" }, null,
+      { id: "voice", mode: "speech" },
+      { id: "voice-with-nested-mode", model_info: { mode: "speech" } },
     ],
   })
   assert.equal(models.length, 1)

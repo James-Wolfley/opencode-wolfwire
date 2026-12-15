@@ -48,6 +48,7 @@ export function parseCatalog(payload: unknown): Model.Info[] {
     if (typeof entry.id !== "string" || !safeID.test(entry.id) || models.has(entry.id)) continue
     const id = entry.id as Model.ID
     const info = record(entry.model_info)
+    if (entry.mode === "speech" || info.mode === "speech") continue
     const base = {
       id, modelID: id, providerID, name: entry.id,
       time: { released: 0 },

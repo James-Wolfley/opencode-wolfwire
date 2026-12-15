@@ -47,6 +47,8 @@ export function parseCatalog(payload) {
             continue;
         const id = entry.id;
         const info = record(entry.model_info);
+        if (entry.mode === "speech" || info.mode === "speech")
+            continue;
         const base = {
             id, modelID: id, providerID, name: entry.id,
             time: { released: 0 },
