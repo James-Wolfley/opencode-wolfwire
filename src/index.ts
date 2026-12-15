@@ -1,6 +1,7 @@
 import type { Integration, Model } from "@opencode/plugin"
 import type { Context } from "@opencode/plugin/promise/plugin"
 import { BASE_URL, discover, endpointBaseURL, ID, providerID } from "./catalog.js"
+import { speechTools } from "./speech.js"
 
 const REFRESH_INTERVAL = 60_000
 
@@ -61,6 +62,15 @@ export default {
     const sameAccount = (left?: Account, right?: Account) =>
       left?.connection.id === right?.connection.id && left?.key === right?.key && left?.baseURL === right?.baseURL
 
+    await ctx.tool.transform(editor => {
+      if (signal.aborted || !inventory?.models.some(model => model.type === "speech")) return
+      const account = inventory.account
+      speechTools(editor, ctx.location.directory, signal, async () => {
+        if (!sameAccount(account, await active())) throw new Error("Wolfwire connection changed. Refresh and try again.")
+        return account
+      })
+    })
+
     const publish = async () => {
       if (signal.aborted) return
       const signature = inventory
@@ -68,6 +78,7 @@ export default {
         : ""
       if (signature === published) return
       await ctx.provider.reload()
+      await ctx.tool.reload()
       published = signature
     }
 

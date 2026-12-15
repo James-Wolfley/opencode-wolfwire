@@ -39,11 +39,14 @@ test("basic discovery stays usable and does not trust routing fields from catalo
     data: [
       { id: "chat", package: "untrusted", settings: { baseURL: "https://example.invalid" } },
       { id: "chat" }, { id: "bad#variant" }, null,
-      { id: "voice", mode: "speech" },
+      { id: "voice", mode: "speech", model_info: { voices: ["sunny", "sunny", "../bad"] } },
       { id: "voice-with-nested-mode", model_info: { mode: "speech" } },
     ],
   })
-  assert.equal(models.length, 1)
+  assert.equal(models.length, 3)
+  assert.deepEqual(models.slice(1).map(m => m.type), ["speech", "speech"])
+  assert.equal(models[1].package, "@opencode/ai/providers/openai-compatible/speech")
+  assert.deepEqual(models[1].variants, [{ id: "sunny", settings: { voice: "sunny" } }])
   assert.equal(models[0].id, "chat")
   assert.equal(models[0].package, undefined)
   assert.equal(models[0].settings, undefined)
@@ -81,7 +84,7 @@ test("discovery uses the selected endpoint, rejects redirects and treats a revok
   assert.deepEqual(await discover(token, signal), { unauthorized: true })
   assert.deepEqual(await discover(token, signal, override), { unauthorized: true })
   assert.deepEqual(fetch.mock.calls.map(({ arguments: [url] }) => url), [
-    `${BASE_URL}/models`,
-    "https://gateway.example.com/v1/models",
+    `${BASE_URL}/models?include=voices`,
+    "https://gateway.example.com/v1/models?include=voices",
   ])
 })

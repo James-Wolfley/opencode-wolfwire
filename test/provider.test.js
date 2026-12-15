@@ -12,7 +12,18 @@ test("registers normal key login, updates discovery and transport together, and 
   let signedIn = false
   let provider
   let render
+  let tools
+  let renderTools
   const ctx = {
+    location: { directory: process.cwd() },
+    tool: {
+      transform: async callback => { renderTools = callback },
+      async reload() {
+        tools = []
+        renderTools({ add: tool => tools.push(tool.name) })
+        events.emit("reloaded", provider)
+      },
+    },
     integration: {
       transform: async (configure) => configure({
         update(id, update) {
@@ -41,7 +52,6 @@ test("registers normal key login, updates discovery and transport together, and 
       async reload() {
         provider = undefined
         render({ add: (entry) => { provider = entry } })
-        events.emit("reloaded", provider)
       },
     },
     event: {
@@ -50,7 +60,7 @@ test("registers normal key login, updates discovery and transport together, and 
       },
     },
   }
-  const fetch = t.mock.method(globalThis, "fetch", async () => Response.json({ data: [{ id: "example-chat" }] }))
+  const fetch = t.mock.method(globalThis, "fetch", async () => Response.json({ data: [{ id: "example-chat" }, { id: "tts", mode: "speech" }] }))
   const dispose = await wolfwire.setup(ctx)
   t.after(dispose)
   const reloads = on(events, "reloaded", { signal: AbortSignal.timeout(5_000) })
@@ -61,6 +71,7 @@ test("registers normal key login, updates discovery and transport together, and 
   events.emit("credential", { type: "credential.updated" })
   await reloads.next()
   assert.equal(provider.info.id, "wolfwire")
+  assert.deepEqual(tools, ["wolfwire_voices", "wolfwire_speech"])
   assert.equal(provider.info.integrationID, "wolfwire")
   assert.equal(provider.info.settings.baseURL, BASE_URL)
   assert.equal(provider.models[0].id, "example-chat")
@@ -79,8 +90,9 @@ test("registers normal key login, updates discovery and transport together, and 
   events.emit("credential", { type: "credential.updated" })
   await reloads.next()
   assert.equal(provider, undefined)
+  assert.deepEqual(tools, [])
   assert.deepEqual(fetch.mock.calls.map(({ arguments: [url] }) => url), [
-    `${BASE_URL}/models`,
-    `${endpoint}/v1/models`,
+    `${BASE_URL}/models?include=voices`,
+    `${endpoint}/v1/models?include=voices`,
   ])
 })

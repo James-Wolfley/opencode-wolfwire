@@ -48,7 +48,6 @@ export function parseCatalog(payload: unknown): Model.Info[] {
     if (typeof entry.id !== "string" || !safeID.test(entry.id) || models.has(entry.id)) continue
     const id = entry.id as Model.ID
     const info = record(entry.model_info)
-    if (entry.mode === "speech" || info.mode === "speech") continue
     const base = {
       id, modelID: id, providerID, name: entry.id,
       time: { released: 0 },
@@ -56,6 +55,18 @@ export function parseCatalog(payload: unknown): Model.Info[] {
       status: "active" as const,
       enabled: true,
       limit: { context: 128_000, output: 16_384 },
+    }
+    if (entry.mode === "speech" || info.mode === "speech") {
+      models.set(id, {
+        ...base,
+        type: "speech",
+        package: "@opencode/ai/providers/openai-compatible/speech",
+        capabilities: { tools: false, input: ["text"], output: ["audio/wav"] },
+        variants: strings(info.voices, safeID).map(voice => ({
+          id: voice as Model.VariantID, settings: { voice },
+        })),
+      })
+      continue
     }
     if (entry.mode === "image") {
       models.set(id, {
@@ -110,7 +121,7 @@ export function parseCatalog(payload: unknown): Model.Info[] {
 }
 
 export async function discover(key: string, signal: AbortSignal, baseURL = BASE_URL) {
-  const response = await fetch(`${baseURL}/models`, {
+  const response = await fetch(`${baseURL}/models?include=voices`, {
     headers: { Authorization: `Bearer ${key}`, Accept: "application/json" },
     redirect: "error",
     signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
