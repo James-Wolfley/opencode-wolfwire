@@ -14,8 +14,18 @@ test("registers normal key login, updates discovery and transport together, and 
   let render
   let tools
   let renderTools
+  let commands
+  let renderCommands
   const ctx = {
     location: { directory: process.cwd() },
+    session: { synthetic: async () => {} },
+    command: {
+      transform: async callback => { renderCommands = callback },
+      async reload() {
+        commands = []
+        renderCommands({ add: command => commands.push(command.name) })
+      },
+    },
     tool: {
       transform: async callback => { renderTools = callback },
       async reload() {
@@ -63,6 +73,7 @@ test("registers normal key login, updates discovery and transport together, and 
   const fetch = t.mock.method(globalThis, "fetch", async () => Response.json({ data: [{ id: "example-chat" }, { id: "tts", mode: "speech" }] }))
   const dispose = await wolfwire.setup(ctx)
   t.after(dispose)
+  assert.deepEqual(commands, ["wolfwire"])
   const reloads = on(events, "reloaded", { signal: AbortSignal.timeout(5_000) })
   t.after(() => reloads.return())
   assert.equal(provider, undefined)

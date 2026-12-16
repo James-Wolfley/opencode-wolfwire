@@ -1,6 +1,7 @@
 import type { Integration, Model } from "@opencode/plugin"
 import type { Context } from "@opencode/plugin/promise/plugin"
 import { BASE_URL, discover, endpointBaseURL, ID, providerID } from "./catalog.js"
+import { wolfwireCommand } from "./me.js"
 import { speechTools } from "./speech.js"
 
 const REFRESH_INTERVAL = 60_000
@@ -38,6 +39,20 @@ export default {
       if (baseURL) return { connection, key: credential.key, baseURL }
     }
     type Account = NonNullable<Awaited<ReturnType<typeof active>>>
+
+    await ctx.command.transform((editor) => {
+      if (signal.aborted) return
+      wolfwireCommand(editor, signal, active, async (invocation, text) => {
+        await ctx.session.synthetic({
+          sessionID: invocation.sessionID,
+          text,
+          metadata: { source: "wolfwire" },
+          resume: false,
+        })
+      })
+    })
+    await ctx.command.reload()
+
     let inventory: { account: Account; models: Model.Info[] } | undefined
     let published = ""
     let pending = false

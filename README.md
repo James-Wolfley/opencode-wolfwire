@@ -29,6 +29,36 @@ Wolfwire reads the authenticated `/v1/models?include=voices` catalog on login, a
 
 If the catalog stays empty, check that Wolfwire is reachable, your key is active, and a workload is running. Reconnect through OpenCode if you need to replace the key.
 
+## Usage and limits
+
+While connected, these read-only slash commands use the active Wolfwire
+connection and HTTPS endpoint:
+
+- `/wolfwire usage` shows all-time requests, input/output/cached tokens, images,
+  speech requests, cost in USD, priced requests, and unpriced request count for
+  the current key. Cost is shown as the gateway's exact decimal string.
+  `requests` includes errors and cancellations; `priced_requests` is the
+  gateway's count of priced requests out of that total. `unpriced_requests`
+  counts only completed successes with missing measurements; they are not free
+  and are excluded from the cost total. If there are unpriced successes and no
+  priced requests, cost is shown as `Unpriced`.
+- `/wolfwire limits` shows concurrency, images per minute, and shared
+  concurrency. A `0` concurrency or shared concurrency value uses the profile's
+  capacity; `0` images per minute means unlimited.
+
+The commands send `GET /v1/me/usage` and `GET /v1/me/limits` with the active key
+as a bearer token, reject redirects, make no model request, and never include
+credentials or response bodies in errors. Responses are scoped to the current
+key; scheduling priority is not requested or shown. If the gateway does not
+provide these endpoints, the command reports the HTTP failure without printing
+its response body.
+
+OpenCode's plugin command API has no direct command output channel: a command's
+`execute` callback returns no value to the session. Wolfwire therefore posts
+the result as a synthetic transcript notice with `resume: false`, which does not
+start the assistant or make a model request. That notice remains part of the
+session and is visible to later model turns, which is a host API limitation.
+
 ## Text to speech
 
 While a speech model is active, ask OpenCode:

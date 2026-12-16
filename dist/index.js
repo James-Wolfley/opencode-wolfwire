@@ -1,4 +1,5 @@
 import { BASE_URL, discover, endpointBaseURL, ID, providerID } from "./catalog.js";
+import { wolfwireCommand } from "./me.js";
 import { speechTools } from "./speech.js";
 const REFRESH_INTERVAL = 60_000;
 export default {
@@ -35,6 +36,19 @@ export default {
             if (baseURL)
                 return { connection, key: credential.key, baseURL };
         };
+        await ctx.command.transform((editor) => {
+            if (signal.aborted)
+                return;
+            wolfwireCommand(editor, signal, active, async (invocation, text) => {
+                await ctx.session.synthetic({
+                    sessionID: invocation.sessionID,
+                    text,
+                    metadata: { source: "wolfwire" },
+                    resume: false,
+                });
+            });
+        });
+        await ctx.command.reload();
         let inventory;
         let published = "";
         let pending = false;
