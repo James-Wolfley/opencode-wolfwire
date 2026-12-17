@@ -3,7 +3,7 @@ import test from "node:test"
 import { AI, tool } from "@opencode/ai"
 import { parseCatalog } from "../dist/catalog.js"
 
-test("catalog exposes public names and explicit quota badges, with separate non-chat types", async () => {
+test("catalog exposes public names and explicit quota badges, with separate non-chat types", () => {
   const models = parseCatalog({ data: [
     { id: "a", name: "Example", quota: "free", protocol: "chat" },
     { id: "b", name: "Vector", quota: "unlimited", protocol: "embeddings" },
@@ -11,13 +11,50 @@ test("catalog exposes public names and explicit quota badges, with separate non-
     { id: "d", protocol: "unknown" },
   ] })
   assert.deepEqual(models.map(m => m.name), ["Example Free", "Vector ∞", "c"])
-  for (const item of models.slice(1)) {
-    const { model } = await import(item.package)
-    const adapter = model(item.id, { baseURL: "https://example.invalid/v1", apiKey: "fixture" })
-    assert.equal(adapter.kind, item.type)
-    assert.equal(item.capabilities.tools, false)
-  }
+  assert.deepEqual(models.slice(1).map(m => m.type), ["embedding", "decision"])
 })
+
+for (const [protocol, path] of Object.entries({ decisions: "systemone", embeddings: "embeddings" })) {
+  test(`${protocol} sends the native JSON request and decodes the result`, async t => {
+    const [item] = parseCatalog({ data: [{
+      id: "demo", name: "Display name", protocol, model_info: { supports_vision: true },
+    }] })
+    const decision = protocol === "decisions"
+    assert.deepEqual(item.capabilities.input, decision ? ["text", "image"] : ["text"])
+    assert.equal(item.capabilities.tools, false)
+    const baseURL = "https://example.invalid/v1"
+    const { model } = await import(item.package)
+    const adapter = model(item.modelID, { baseURL, apiKey: "fixture" })
+    assert.equal(adapter.kind, item.type)
+    let request
+    const client = AI.make({ fetch: async (url, init) => {
+      request = new Request(url, init)
+      return Response.json(decision
+        ? { model: "demo", answers: { match: { type: "noul", noul: 0.9 } } }
+        : { model: "demo", data: [{ index: 0, embedding: [1, 0] }] })
+    } })
+    t.after(() => client.dispose())
+    if (decision) {
+      const result = await client.decision.generate({
+        model: adapter, input: [{ type: "text", text: "Hello" }],
+        questions: [{ name: "match", type: "predicate", instructions: "Greeting?" }],
+      })
+      assert.deepEqual(result.answers, [{ name: "match", type: "predicate", probability: 0.9 }])
+    } else {
+      const result = await client.embedding.generate({ model: adapter, values: ["Hello"], dimensions: 2 })
+      assert.deepEqual(result.embeddings, [[1, 0]])
+    }
+    assert.equal(request.method, "POST")
+    assert.equal(request.url, `${baseURL}/${path}`)
+    assert.equal(request.headers.get("authorization"), "Bearer fixture")
+    assert.equal(request.headers.get("content-type"), "application/json")
+    assert.equal(request.headers.has("x-api-key"), false)
+    assert.equal(request.headers.has("x-wolfwire-session"), false)
+    assert.deepEqual(await request.json(), decision
+      ? { model: "demo", state: "Hello", questions: { match: { type: "noul", instructions: "Greeting?" } } }
+      : { model: "demo", encoding_format: "float", input: ["Hello"], dimensions: 2 })
+  })
+}
 
 for (const [protocol, path] of Object.entries({ chat: "chat/completions", messages: "messages", responses: "responses" })) {
   test(`${protocol} native adapter sends tools and effort, preserving HTTP errors`, async t => {

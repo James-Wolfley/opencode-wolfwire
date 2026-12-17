@@ -15,8 +15,17 @@ test("one key meter prioritizes limited, then highest usage, dropping invalid or
   }), "Wolfwire")
   assert.equal(header({ weekly, monthly: { ...weekly, percent: 0 } }), "Wolfwire ▰▰▰▰▰▰▰▰▰▱ 92% used")
   assert.equal(header({ weekly, rolling: { ...weekly, percent: 80, status: "rate-limited" } }),
-    "Wolfwire ▰▰▰▰▰▰▰▰▱▱ 80% used (limited)")
+    "Wolfwire ▰▰▰▰▰▰▰▰▱▱ 80% used (limited until 02-01 00:00 UTC)")
   assert.equal(header({ monthly: { ...weekly, percent: 0 } }), "Wolfwire ▱▱▱▱▱▱▱▱▱▱ 0% used")
+})
+
+test("the binding limit is the last to reset, even if another window is fuller", () => {
+  const windows = parseAllowance({ usage: {
+    rolling: { ...weekly, status: "rate-limited", percent: 100 },
+    weekly: { ...weekly, status: "rate-limited", resetsAt: "2099-02-02T09:30:00+02:00" },
+    monthly: { ...weekly, percent: 99, resetsAt: "2099-03-01T00:00:00Z" },
+  } })
+  assert.equal(providerName(windows), "Wolfwire ▰▰▰▰▰▰▰▰▰▱ 92% used (limited until 02-02 07:30 UTC)")
 })
 
 test("allowance command reports optional windows and UTC resets for the active key", async t => {

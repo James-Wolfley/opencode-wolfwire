@@ -39,7 +39,9 @@ The gateway's `model_info` supplies `context_window`, `max_input_tokens`, `max_o
 | `embeddings` | `/v1/embeddings` | Bearer |
 | `decisions` | `/v1/systemone` | Bearer |
 
-Embedding and decision entries have their own model types. Conversation requests send the OpenCode session ID as `x-wolfwire-session` across turns and retries. OpenCode handles streaming, tools, prompt caching, errors and retry timing. Messages uses adaptive thinking and `output_config.effort` for enabled reasoning levels. Responses uses `reasoning.effort`, `store: false` and encrypted reasoning replay. Chat uses `reasoning_effort` and `reasoning_content`.
+Both non-chat adapters POST JSON with `model` set to the catalog ID. Embeddings sends a text `input` array, `encoding_format: "float"` and optional `dimensions`. Decisions sends `state` and a `questions` object keyed by question name. Predicate questions use `type: "noul"`. These standalone calls carry no conversation header.
+
+Conversation requests send the OpenCode session ID as `x-wolfwire-session` across turns and retries. OpenCode handles streaming, tools, prompt caching, errors and retry timing. Messages uses adaptive thinking and `output_config.effort` for enabled reasoning levels. Responses uses `reasoning.effort`, `store: false` and encrypted reasoning replay. Chat uses `reasoning_effort` and `reasoning_content`.
 
 If the catalog stays empty, check that Wolfwire is reachable, your key is active, and a workload is running. Reconnect through OpenCode if you need to replace the key.
 
@@ -47,7 +49,7 @@ If the catalog stays empty, check that Wolfwire is reachable, your key is active
 
 The active key gets one meter, for example `Wolfwire ▰▰▰▰▱▱▱▱▱▱ 42% used`. OpenCode 2.5.1 exposes its Go meter as read-only workspace data and has no plugin slot for picker headers or badges. Wolfwire therefore uses the provider display name. Clients that show only provider IDs won't show the meter. Use `/wolfwire allowance` for all windows and UTC reset times.
 
-At catalog refresh, `GET /v1/me/allowance` uses the same bearer key and endpoint. Its `usage` object can include `rolling`, `weekly` and `monthly` windows. Each has integer `percent` from 0 to 100, `status` of `ok` or `rate-limited`, and an ISO timestamp `resetsAt` with time zone. The meter shows the highest used percentage among unexpired windows, giving rate-limited windows priority. If no valid window is available, the provider reads `Wolfwire`.
+At catalog refresh, `GET /v1/me/allowance` uses the same bearer key and endpoint. Its `usage` object can include `rolling`, `weekly` and `monthly` windows. Each has integer `percent` from 0 to 100, `status` of `ok` or `rate-limited`, and an ISO timestamp `resetsAt` with time zone. The meter shows the highest used percentage among unexpired windows. If any windows are rate-limited, it shows the percentage and UTC reset time of the last limit to expire. If no valid window is available, the provider reads `Wolfwire`.
 
 While connected, these read-only slash commands use the active Wolfwire
 connection and HTTPS endpoint:

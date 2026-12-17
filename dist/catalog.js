@@ -99,7 +99,7 @@ export function parseCatalog(payload) {
                     : "@opencode/ai/providers/openai-compatible/decisions",
                 capabilities: {
                     tools: false,
-                    input: info.supports_vision === true || info.supports_image_input === true ? ["text", "image"] : ["text"],
+                    input: !embedding && (info.supports_vision === true || info.supports_image_input === true) ? ["text", "image"] : ["text"],
                     output: [embedding ? "embedding" : "decision"],
                 },
                 limit: { context, input, output: tokens(info.max_output_tokens) ?? 1 },

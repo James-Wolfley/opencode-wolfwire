@@ -173,12 +173,16 @@ export async function fetchAllowance(account: Account, signal: AbortSignal) {
 }
 
 export function providerName(windows: Window[]) {
-  const [current] = windows.filter(window => window.resetsAt > Date.now())
-    .sort((a, b) => Number(b.limited) - Number(a.limited) || b.percent - a.percent)
+  const now = Date.now()
+  const [current] = windows.filter(window => window.resetsAt > now)
+    .sort((a, b) => Number(b.limited) - Number(a.limited)
+      || (a.limited ? b.resetsAt - a.resetsAt : 0)
+      || b.percent - a.percent)
   if (!current) return "Wolfwire"
   const filled = Math.round(current.percent / 10)
   const bar = "▰".repeat(filled) + "▱".repeat(10 - filled)
-  return `Wolfwire ${bar} ${current.percent}% used${current.limited ? " (limited)" : ""}`
+  const reset = current.limited ? ` (limited until ${new Date(current.resetsAt).toISOString().slice(5, 16).replace("T", " ")} UTC)` : ""
+  return `Wolfwire ${bar} ${current.percent}% used${reset}`
 }
 
 function formatAllowance(windows: Window[]) {
