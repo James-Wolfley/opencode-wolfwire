@@ -47,8 +47,11 @@ export function parseCatalog(payload) {
             continue;
         const id = entry.id;
         const info = record(entry.model_info);
+        const label = typeof entry.name === "string" ? entry.name.trim() : "";
+        const name = label && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}%]/u.test(label) ? label : id;
+        const badge = entry.quota === "free" ? " Free" : entry.quota === "unlimited" ? " ∞" : "";
         const base = {
-            id, modelID: id, providerID, name: entry.id,
+            id, modelID: id, providerID, name: name + badge,
             time: { released: 0 },
             cost: [],
             status: "active",
@@ -67,7 +70,7 @@ export function parseCatalog(payload) {
             });
             continue;
         }
-        if (entry.mode === "image") {
+        if (entry.mode === "image" || info.mode === "image") {
             models.set(id, {
                 ...base,
                 type: "image",
@@ -84,11 +87,34 @@ export function parseCatalog(payload) {
             });
             continue;
         }
+        const protocol = entry.protocol === undefined ? "chat" : entry.protocol;
+        const context = tokens(info.context_window) ?? tokens(info.max_input_tokens) ?? base.limit.context;
+        const input = Math.min(tokens(info.max_input_tokens) ?? context, context);
+        if (protocol === "embeddings" || protocol === "decisions") {
+            const embedding = protocol === "embeddings";
+            models.set(id, {
+                ...base,
+                type: embedding ? "embedding" : "decision",
+                package: embedding ? "@opencode/ai/providers/openai-compatible/embeddings"
+                    : "@opencode/ai/providers/openai-compatible/decisions",
+                capabilities: {
+                    tools: false,
+                    input: info.supports_vision === true || info.supports_image_input === true ? ["text", "image"] : ["text"],
+                    output: [embedding ? "embedding" : "decision"],
+                },
+                limit: { context, input, output: tokens(info.max_output_tokens) ?? 1 },
+                variants: [],
+            });
+            continue;
+        }
+        if (protocol !== "chat" && protocol !== "messages" && protocol !== "responses")
+            continue;
         const levels = strings(info.reasoning_effort_levels, safeID);
         const pricing = record(entry.pricing);
-        const context = tokens(info.context_window) ?? tokens(info.max_input_tokens) ?? base.limit.context;
         models.set(id, {
             ...base,
+            ...(protocol === "messages" ? { package: "@opencode/ai/providers/anthropic-compatible" }
+                : protocol === "responses" ? { package: "@opencode/ai/providers/openai-compatible/responses" } : {}),
             capabilities: {
                 tools: info.supports_function_calling === true,
                 input: info.supports_image_input === true || info.supports_vision === true ? ["text", "image"] : ["text"],
@@ -96,14 +122,17 @@ export function parseCatalog(payload) {
             },
             variants: levels.map((effort) => ({
                 id: effort,
-                body: { reasoning_effort: effort },
+                ...(protocol === "messages"
+                    ? { settings: effort === "none" ? { thinking: { type: "disabled" } } : { thinking: { type: "adaptive" }, effort } }
+                    : protocol === "responses" ? { settings: { reasoningEffort: effort } }
+                        : { body: { reasoning_effort: effort } }),
             })),
             limit: {
                 context,
-                input: Math.min(tokens(info.max_input_tokens) ?? context, context),
+                input,
                 output: Math.min(tokens(info.max_output_tokens) ?? base.limit.output, context),
             },
-            ...(levels.length || info.supports_reasoning === true
+            ...(protocol === "chat" && (levels.length || info.supports_reasoning === true)
                 ? { compatibility: { reasoningField: "reasoning_content" } }
                 : {}),
             ...(entry.pricing ? {

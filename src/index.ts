@@ -1,7 +1,7 @@
 import type { Integration, Model } from "@opencode/plugin"
 import type { Context } from "@opencode/plugin/promise/plugin"
 import { BASE_URL, discover, endpointBaseURL, ID, providerID } from "./catalog.js"
-import { wolfwireCommand } from "./me.js"
+import { fetchAllowance, providerName, wolfwireCommand } from "./me.js"
 import { speechTools } from "./speech.js"
 
 const REFRESH_INTERVAL = 60_000
@@ -40,6 +40,10 @@ export default {
     }
     type Account = NonNullable<Awaited<ReturnType<typeof active>>>
 
+    await ctx.session.hook("model.request", ({ sessionID, headers }) => {
+      headers["x-wolfwire-session"] = sessionID
+    }, { providerID })
+
     await ctx.command.transform((editor) => {
       if (signal.aborted) return
       wolfwireCommand(editor, signal, active, async (invocation, text) => {
@@ -53,8 +57,9 @@ export default {
     })
     await ctx.command.reload()
 
-    let inventory: { account: Account; models: Model.Info[] } | undefined
+    let inventory: { account: Account; models: Model.Info[]; name: string } | undefined
     let published = ""
+    let publishedName: string | undefined
     let pending = false
     let refreshing = false
 
@@ -63,7 +68,7 @@ export default {
       editor.add({
         info: {
           id: providerID,
-          name: "Wolfwire",
+          name: inventory.name,
           activation: "enabled",
           integrationID: ID as Integration.ID,
           package: "@opencode/ai/providers/openai-compatible",
@@ -91,10 +96,12 @@ export default {
       const signature = inventory
         ? JSON.stringify([inventory.account.connection.id, inventory.account.baseURL, inventory.models])
         : ""
-      if (signature === published) return
+      const name = inventory?.name
+      if (signature === published && name === publishedName) return
       await ctx.provider.reload()
-      await ctx.tool.reload()
+      if (signature !== published) await ctx.tool.reload()
       published = signature
+      publishedName = name
     }
 
     const refreshOnce = async () => {
@@ -104,15 +111,23 @@ export default {
       await publish()
       if (!account || signal.aborted) return
 
-      const result = await discover(account.key, signal, account.baseURL)
+      const allowance = fetchAllowance(account, signal).then(providerName).catch(() => "Wolfwire")
+      const result = await discover(account.key, signal, account.baseURL).catch(() => undefined)
       if (signal.aborted) return
       if (!sameAccount(account, await active())) {
         pending = true
         return
       }
-      if (result.models) inventory = { account, models: result.models }
-      else if (result.unauthorized) inventory = undefined
+      if (result?.models) inventory = { account, models: result.models, name: inventory?.name ?? "Wolfwire" }
+      else if (result?.unauthorized) inventory = undefined
       await publish()
+      if (!inventory) return
+      const snapshot = inventory
+      void allowance.then(async name => {
+        if (!sameAccount(account, await active()) || signal.aborted || inventory !== snapshot) return
+        snapshot.name = name
+        await publish()
+      }).catch(() => {}) // Retry on the next refresh without blocking account switches.
     }
 
     const refresh = async () => {

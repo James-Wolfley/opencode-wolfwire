@@ -16,9 +16,17 @@ test("registers normal key login, updates discovery and transport together, and 
   let renderTools
   let commands
   let renderCommands
+  let requestHook
   const ctx = {
     location: { directory: process.cwd() },
-    session: { synthetic: async () => {} },
+    session: {
+      synthetic: async () => {},
+      async hook(name, callback, options) {
+        assert.equal(name, "model.request")
+        assert.deepEqual(options, { providerID: "wolfwire" })
+        requestHook = callback
+      },
+    },
     command: {
       transform: async callback => { renderCommands = callback },
       async reload() {
@@ -62,6 +70,7 @@ test("registers normal key login, updates discovery and transport together, and 
       async reload() {
         provider = undefined
         render({ add: (entry) => { provider = entry } })
+        if (provider?.info.name.includes("%")) events.emit("meter", provider.info.name)
       },
     },
     event: {
@@ -70,10 +79,27 @@ test("registers normal key login, updates discovery and transport together, and 
       },
     },
   }
-  const fetch = t.mock.method(globalThis, "fetch", async () => Response.json({ data: [{ id: "example-chat" }, { id: "tts", mode: "speech" }] }))
+  const fetch = t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(options.headers.Authorization, `Bearer ${key}`)
+    assert.equal(options.redirect, "error")
+    if (url.endsWith("/me/allowance")) {
+      if (url.startsWith(BASE_URL)) return Response.json({ usage: {
+        weekly: { percent: 42, status: "ok", resetsAt: "2099-01-01T00:00:00Z" },
+      } })
+      return new Response("unsupported", { status: 404 })
+    }
+    return Response.json({ data: [{ id: "example-chat" }, { id: "tts", mode: "speech" }] })
+  })
   const dispose = await wolfwire.setup(ctx)
   t.after(dispose)
   assert.deepEqual(commands, ["wolfwire"])
+  for (const sessionID of ["session-a", "session-a", "session-b"]) {
+    const headers = { existing: "value" }
+    requestHook({ sessionID, headers })
+    assert.deepEqual(headers, { existing: "value", "x-wolfwire-session": sessionID })
+  }
+  const meters = on(events, "meter", { signal: AbortSignal.timeout(5_000) })
+  t.after(() => meters.return())
   const reloads = on(events, "reloaded", { signal: AbortSignal.timeout(5_000) })
   t.after(() => reloads.return())
   assert.equal(provider, undefined)
@@ -86,6 +112,8 @@ test("registers normal key login, updates discovery and transport together, and 
   assert.equal(provider.info.integrationID, "wolfwire")
   assert.equal(provider.info.settings.baseURL, BASE_URL)
   assert.equal(provider.models[0].id, "example-chat")
+  assert.deepEqual((await meters.next()).value, ["Wolfwire ▰▰▰▰▱▱▱▱▱▱ 42% used"])
+  assert.ok(provider.models.every(model => !model.name.includes("%")))
   assert.deepEqual(provider.sourceConnection, connection)
   assert.ok(!JSON.stringify(provider).includes(key))
 
@@ -94,6 +122,7 @@ test("registers normal key login, updates discovery and transport together, and 
   assert.deepEqual((await reloads.next()).value, [undefined])
   const [updated] = (await reloads.next()).value
   assert.equal(updated.info.settings.baseURL, `${endpoint}/v1`)
+  assert.equal(updated.info.name, "Wolfwire")
   assert.equal(updated.models[0].id, "example-chat")
   assert.deepEqual(updated.sourceConnection, connection)
 
@@ -103,7 +132,9 @@ test("registers normal key login, updates discovery and transport together, and 
   assert.equal(provider, undefined)
   assert.deepEqual(tools, [])
   assert.deepEqual(fetch.mock.calls.map(({ arguments: [url] }) => url), [
+    `${BASE_URL}/me/allowance`,
     `${BASE_URL}/models?include=voices`,
+    `${endpoint}/v1/me/allowance`,
     `${endpoint}/v1/models?include=voices`,
   ])
 })

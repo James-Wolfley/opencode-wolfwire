@@ -25,15 +25,34 @@ The endpoint is saved with the OpenCode connection and used for discovery, chat,
 
 ## Model discovery
 
-Wolfwire reads the authenticated `/v1/models?include=voices` catalog on login, account changes, and once a minute. Available models depend on the active Wolfwire workload. The gateway's `model_info` field supplies reasoning choices, token limits, tools, image capabilities, and voices. Older gateways still list models, with basic capabilities until they supply that metadata.
+Wolfwire reads the authenticated `/v1/models?include=voices` catalog on login, account changes, and once a minute. The picker displays the public `name` or falls back to `id`. Only explicit `quota: "free"` and `quota: "unlimited"` add `Free` and `∞` respectively. Model rows never show usage percentages.
+
+The gateway's `model_info` supplies `context_window`, `max_input_tokens`, `max_output_tokens`, `supports_function_calling`, `supports_image_input` or `supports_vision`, `supports_reasoning`, and `reasoning_effort_levels`. Image and speech entries use `mode`, sizes and voices as before.
+
+`protocol` selects an OpenCode adapter. Unknown protocols are skipped.
+
+| Protocol | Endpoint | API key |
+| --- | --- | --- |
+| `chat` or omitted | `/v1/chat/completions` | Bearer |
+| `messages` | `/v1/messages` | `x-api-key` |
+| `responses` | `/v1/responses` | Bearer |
+| `embeddings` | `/v1/embeddings` | Bearer |
+| `decisions` | `/v1/systemone` | Bearer |
+
+Embedding and decision entries have their own model types. Conversation requests send the OpenCode session ID as `x-wolfwire-session` across turns and retries. OpenCode handles streaming, tools, prompt caching, errors and retry timing. Messages uses adaptive thinking and `output_config.effort` for enabled reasoning levels. Responses uses `reasoning.effort`, `store: false` and encrypted reasoning replay. Chat uses `reasoning_effort` and `reasoning_content`.
 
 If the catalog stays empty, check that Wolfwire is reachable, your key is active, and a workload is running. Reconnect through OpenCode if you need to replace the key.
 
 ## Usage and limits
 
+The active key gets one meter, for example `Wolfwire ▰▰▰▰▱▱▱▱▱▱ 42% used`. OpenCode 2.5.1 exposes its Go meter as read-only workspace data and has no plugin slot for picker headers or badges. Wolfwire therefore uses the provider display name. Clients that show only provider IDs won't show the meter. Use `/wolfwire allowance` for all windows and UTC reset times.
+
+At catalog refresh, `GET /v1/me/allowance` uses the same bearer key and endpoint. Its `usage` object can include `rolling`, `weekly` and `monthly` windows. Each has integer `percent` from 0 to 100, `status` of `ok` or `rate-limited`, and an ISO timestamp `resetsAt` with time zone. The meter shows the highest used percentage among unexpired windows, giving rate-limited windows priority. If no valid window is available, the provider reads `Wolfwire`.
+
 While connected, these read-only slash commands use the active Wolfwire
 connection and HTTPS endpoint:
 
+- `/wolfwire allowance` fetches current usage windows for the active key.
 - `/wolfwire usage` shows all-time requests, input/output/cached tokens, images,
   speech requests, cost in USD, priced requests, and unpriced request count for
   the current key. Cost is shown as the gateway's exact decimal string.
@@ -46,7 +65,7 @@ connection and HTTPS endpoint:
   concurrency. A `0` concurrency or shared concurrency value uses the profile's
   capacity; `0` images per minute means unlimited.
 
-The commands send `GET /v1/me/usage` and `GET /v1/me/limits` with the active key
+The commands read `/v1/me/allowance`, `/v1/me/usage` or `/v1/me/limits` with the active key
 as a bearer token, reject redirects, make no model request, and never include
 credentials or response bodies in errors. Responses are scoped to the current
 key; scheduling priority is not requested or shown. If the gateway does not

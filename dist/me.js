@@ -124,21 +124,61 @@ export async function fetchUsage(key, signal, baseURL) {
 export async function fetchLimits(key, signal, baseURL) {
     return parseLimits(await requestJSON("/me/limits", key, signal, baseURL));
 }
+export function parseAllowance(payload) {
+    const usage = record(record(payload)?.usage);
+    if (!usage)
+        throw new Error("Wolfwire returned invalid allowance data.");
+    const windows = [];
+    for (const name of ["rolling", "weekly", "monthly"]) {
+        const item = record(usage[name]);
+        if (!item)
+            continue;
+        const percent = count(item.percent);
+        if (percent === undefined || percent > 100 || (item.status !== "ok" && item.status !== "rate-limited"))
+            continue;
+        if (typeof item.resetsAt !== "string" || !/^\d{4}-\d\d-\d\dT.*(?:Z|[+-]\d\d:\d\d)$/.test(item.resetsAt))
+            continue;
+        const resetsAt = Date.parse(item.resetsAt);
+        if (Number.isFinite(resetsAt))
+            windows.push({ name, percent, limited: item.status === "rate-limited", resetsAt });
+    }
+    return windows;
+}
+export async function fetchAllowance(account, signal) {
+    return parseAllowance(await requestJSON("/me/allowance", account.key, signal, account.baseURL));
+}
+export function providerName(windows) {
+    const [current] = windows.filter(window => window.resetsAt > Date.now())
+        .sort((a, b) => Number(b.limited) - Number(a.limited) || b.percent - a.percent);
+    if (!current)
+        return "Wolfwire";
+    const filled = Math.round(current.percent / 10);
+    const bar = "▰".repeat(filled) + "▱".repeat(10 - filled);
+    return `Wolfwire ${bar} ${current.percent}% used${current.limited ? " (limited)" : ""}`;
+}
+function formatAllowance(windows) {
+    return [
+        providerName(windows),
+        ...windows.map(w => `${w.name}: ${w.percent}% used${w.limited ? ", rate-limited" : ""}, resets ${new Date(w.resetsAt).toISOString()}`),
+        ...(!windows.length ? ["No allowance windows reported."] : []),
+    ].join("\n");
+}
 export function wolfwireCommand(editor, lifetime, active, report) {
     editor.add({
         name: "wolfwire",
-        description: "Show your Wolfwire usage or limits: /wolfwire usage, /wolfwire limits",
+        description: "Show active key stats: /wolfwire usage, /wolfwire limits, /wolfwire allowance",
         execute: async (invocation) => {
             const command = invocation.prompt?.text?.trim().toLowerCase() ?? "";
-            if (command !== "usage" && command !== "limits") {
-                throw new Error("Use /wolfwire usage or /wolfwire limits.");
+            if (command !== "usage" && command !== "limits" && command !== "allowance") {
+                throw new Error("Use /wolfwire usage or /wolfwire limits. For current windows use /wolfwire allowance.");
             }
             const account = await active();
             if (!account)
                 throw new Error("Connect Wolfwire first.");
-            const text = command === "usage"
-                ? formatUsage(await fetchUsage(account.key, lifetime, account.baseURL))
-                : formatLimits(await fetchLimits(account.key, lifetime, account.baseURL));
+            const text = command === "allowance" ? formatAllowance(await fetchAllowance(account, lifetime))
+                : command === "usage"
+                    ? formatUsage(await fetchUsage(account.key, lifetime, account.baseURL))
+                    : formatLimits(await fetchLimits(account.key, lifetime, account.baseURL));
             await report(invocation, text);
         },
     });
