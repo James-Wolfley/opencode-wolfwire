@@ -175,16 +175,12 @@ export async function fetchAllowance(account: Account, signal: AbortSignal) {
 export function providerName(windows: Window[]) {
   const now = Date.now()
   const meters: string[] = []
-  for (const [name, label] of Object.entries({ rolling: "5h", weekly: "W", monthly: "M" })) {
+  for (const [name, label] of Object.entries({ rolling: "5h", weekly: "Week", monthly: "Month" })) {
     const window = windows.find(w => w.name === name && w.resetsAt > now)
     if (!window) continue
-    const left = window.limited ? 0 : 100 - window.percent
-    // Reserve completely empty and full bars for the exact endpoints.
-    const filled = left === 0 ? 0 : left === 100 ? 7 : Math.max(1, Math.min(6, Math.round(left * 7 / 100)))
-    const bar = "▮".repeat(filled) + "▯".repeat(7 - filled)
-    meters.push(`${label} ${bar} ${left}%`)
+    meters.push(`${label} ${window.percent}%${window.limited ? " (limited)" : ""}`)
   }
-  return meters.length ? `Wolfwire  ${meters.join("  ")} left` : "Wolfwire"
+  return meters.length ? `Wolfwire    Used:  ${meters.join("   ·   ")}` : "Wolfwire"
 }
 
 function formatAllowance(all: Window[]) {
@@ -211,7 +207,7 @@ export function wolfwireCommand(
 ) {
   editor.add({
     name: "wolfwire",
-    description: "Show remaining quota and resets. Also: /wolfwire usage, /wolfwire limits, /wolfwire allowance",
+    description: "Show allowance used and resets. Also: /wolfwire usage, /wolfwire limits, /wolfwire allowance",
     execute: async (invocation) => {
       const command = invocation.prompt?.text?.trim().toLowerCase() || "allowance"
       if (command !== "usage" && command !== "limits" && command !== "allowance") {

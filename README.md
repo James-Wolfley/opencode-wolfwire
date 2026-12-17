@@ -47,16 +47,14 @@ If the catalog stays empty, check that Wolfwire is reachable, your key is active
 
 ## Usage and limits
 
-On OpenCode 2.5.1 desktop, the experimental GUI plugin uses the picker's own meter styles. The dashes show five-hour usage and the line shows weekly usage. The percentage is the highest usage across all three windows. Click for the breakdown. The GUI reads the provider label locally and depends on the desktop picker's markup.
+The provider name shows the percentage of your personal allowance used in each window, for example `Wolfwire    Used:  5h 51%   ·   Week 24%   ·   Month 12%`. Use `/wolfwire` for reset times.
 
-The TUI, clients without GUI plugins and incomplete windows use the text fallback. It shows **remaining** allowance from left to right: five hours, week, month. Use `/wolfwire` for reset times.
-
-At catalog refresh, `GET /v1/me/allowance` uses the same bearer key and endpoint. Its `usage` object can include `rolling`, `weekly` and `monthly` windows. Each has integer `percent` used from 0 to 100, `status` of `ok` or `rate-limited`, and an ISO timestamp `resetsAt` with time zone. Rate-limited windows show 0% left. Missing, invalid and expired windows are omitted. If no valid window is available, the provider reads `Wolfwire`.
+At catalog refresh, `GET /v1/me/allowance` uses the same bearer key and endpoint. Its `usage` object can include `rolling`, `weekly` and `monthly` windows. Each has integer `percent` used from 0 to 100, `status` of `ok` or `rate-limited`, and an ISO timestamp `resetsAt` with time zone. Rate-limited windows show `(limited)` next to the percentage. Missing, invalid and expired windows are omitted. If no valid window is available, the provider reads `Wolfwire`.
 
 While connected, these read-only slash commands use the active Wolfwire
 connection and HTTPS endpoint:
 
-- `/wolfwire` or `/wolfwire allowance` fetches current bars, usage and time until each reset, including UTC timestamps.
+- `/wolfwire` or `/wolfwire allowance` fetches current usage and time until each reset, including UTC timestamps.
 - `/wolfwire usage` shows all-time requests, input/output/cached tokens, images,
   speech requests, cost in USD, priced requests, and unpriced request count for
   the current key. Cost is shown as the gateway's exact decimal string.
