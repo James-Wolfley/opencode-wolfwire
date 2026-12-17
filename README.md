@@ -47,7 +47,9 @@ If the catalog stays empty, check that Wolfwire is reachable, your key is active
 
 ## Usage and limits
 
-The picker shows remaining allowance from left to right: five hours, week, month. For example, `Wolfwire  5h ▮▮▮▮▮▯▯ 75%  W ▮▮▮▯▯▯▯ 45%  M ▮▮▮▮▮▮▮ 100% left`. An empty bar means the window is exhausted. OpenCode 2.5.1 reserves its graphical Go meter for its own workspace. Wolfwire uses the provider display name shared by desktop, web and TUI. If your client only shows IDs or clips the header, use `/wolfwire`.
+On OpenCode 2.5.1 desktop, the experimental GUI plugin uses the picker's own meter styles. The dashes show five-hour usage and the line shows weekly usage. The percentage is the highest usage across all three windows. Click for the breakdown. The GUI reads the provider label locally and depends on the desktop picker's markup.
+
+The TUI, clients without GUI plugins and incomplete windows use the text fallback. It shows **remaining** allowance from left to right: five hours, week, month. Use `/wolfwire` for reset times.
 
 At catalog refresh, `GET /v1/me/allowance` uses the same bearer key and endpoint. Its `usage` object can include `rolling`, `weekly` and `monthly` windows. Each has integer `percent` used from 0 to 100, `status` of `ok` or `rate-limited`, and an ISO timestamp `resetsAt` with time zone. Rate-limited windows show 0% left. Missing, invalid and expired windows are omitted. If no valid window is available, the provider reads `Wolfwire`.
 
