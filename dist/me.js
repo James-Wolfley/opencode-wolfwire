@@ -155,8 +155,10 @@ export function providerName(windows) {
         if (!window)
             continue;
         const left = window.limited ? 0 : 100 - window.percent;
-        const dial = left === 0 ? "○" : left === 100 ? "●" : left < 38 ? "◔" : left < 63 ? "◑" : "◕";
-        meters.push(`${label} ${dial} ${left}%`);
+        // Reserve completely empty and full bars for the exact endpoints.
+        const filled = left === 0 ? 0 : left === 100 ? 7 : Math.max(1, Math.min(6, Math.round(left * 7 / 100)));
+        const bar = "▮".repeat(filled) + "▯".repeat(7 - filled);
+        meters.push(`${label} ${bar} ${left}%`);
     }
     return meters.length ? `Wolfwire  ${meters.join("  ")} left` : "Wolfwire";
 }

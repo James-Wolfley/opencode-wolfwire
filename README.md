@@ -47,14 +47,14 @@ If the catalog stays empty, check that Wolfwire is reachable, your key is active
 
 ## Usage and limits
 
-The picker shows remaining allowance from left to right: five hours, week, month. For example, `Wolfwire  5h ◕ 75%  W ◑ 45%  M ● 100% left`. An empty dial means the window is exhausted. OpenCode 2.5.1 reserves its graphical Go meter for its own workspace. Wolfwire uses the provider display name shared by desktop, web and TUI. If your client only shows IDs or clips the header, use `/wolfwire`.
+The picker shows remaining allowance from left to right: five hours, week, month. For example, `Wolfwire  5h ▮▮▮▮▮▯▯ 75%  W ▮▮▮▯▯▯▯ 45%  M ▮▮▮▮▮▮▮ 100% left`. An empty bar means the window is exhausted. OpenCode 2.5.1 reserves its graphical Go meter for its own workspace. Wolfwire uses the provider display name shared by desktop, web and TUI. If your client only shows IDs or clips the header, use `/wolfwire`.
 
 At catalog refresh, `GET /v1/me/allowance` uses the same bearer key and endpoint. Its `usage` object can include `rolling`, `weekly` and `monthly` windows. Each has integer `percent` used from 0 to 100, `status` of `ok` or `rate-limited`, and an ISO timestamp `resetsAt` with time zone. Rate-limited windows show 0% left. Missing, invalid and expired windows are omitted. If no valid window is available, the provider reads `Wolfwire`.
 
 While connected, these read-only slash commands use the active Wolfwire
 connection and HTTPS endpoint:
 
-- `/wolfwire` or `/wolfwire allowance` fetches current dials, usage and time until each reset, including UTC timestamps.
+- `/wolfwire` or `/wolfwire allowance` fetches current bars, usage and time until each reset, including UTC timestamps.
 - `/wolfwire usage` shows all-time requests, input/output/cached tokens, images,
   speech requests, cost in USD, priced requests, and unpriced request count for
   the current key. Cost is shown as the gateway's exact decimal string.
