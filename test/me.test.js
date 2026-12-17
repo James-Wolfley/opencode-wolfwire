@@ -285,7 +285,7 @@ test("explains missing connections and unsupported subcommands", async () => {
   }), /Connect Wolfwire first/)
   await assert.rejects(command.execute({
     sessionID: "session-1", prompt: { text: "" }, delivery: "steer",
-  }), /\/wolfwire usage or \/wolfwire limits/)
+  }), /Connect Wolfwire first/)
   await assert.rejects(command.execute({
     sessionID: "session-1", prompt: { text: "status" }, delivery: "steer",
   }), /\/wolfwire usage or \/wolfwire limits/)

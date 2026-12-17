@@ -174,21 +174,29 @@ export async function fetchAllowance(account: Account, signal: AbortSignal) {
 
 export function providerName(windows: Window[]) {
   const now = Date.now()
-  const [current] = windows.filter(window => window.resetsAt > now)
-    .sort((a, b) => Number(b.limited) - Number(a.limited)
-      || (a.limited ? b.resetsAt - a.resetsAt : 0)
-      || b.percent - a.percent)
-  if (!current) return "Wolfwire"
-  const filled = Math.round(current.percent / 10)
-  const bar = "▰".repeat(filled) + "▱".repeat(10 - filled)
-  const reset = current.limited ? ` (limited until ${new Date(current.resetsAt).toISOString().slice(5, 16).replace("T", " ")} UTC)` : ""
-  return `Wolfwire ${bar} ${current.percent}% used${reset}`
+  const meters: string[] = []
+  for (const [name, label] of Object.entries({ rolling: "5h", weekly: "W", monthly: "M" })) {
+    const window = windows.find(w => w.name === name && w.resetsAt > now)
+    if (!window) continue
+    const left = window.limited ? 0 : 100 - window.percent
+    const dial = left === 0 ? "○" : left === 100 ? "●" : left < 38 ? "◔" : left < 63 ? "◑" : "◕"
+    meters.push(`${label} ${dial} ${left}%`)
+  }
+  return meters.length ? `Wolfwire  ${meters.join("  ")} left` : "Wolfwire"
 }
 
-function formatAllowance(windows: Window[]) {
+function formatAllowance(all: Window[]) {
+  const now = Date.now()
+  const windows = all.filter(w => w.resetsAt > now)
   return [
     providerName(windows),
-    ...windows.map(w => `${w.name}: ${w.percent}% used${w.limited ? ", rate-limited" : ""}, resets ${new Date(w.resetsAt).toISOString()}`),
+    ...windows.map(w => {
+      const minutes = Math.ceil((w.resetsAt - now) / 60000)
+      const duration = [Math.floor(minutes / 1440) + "d", Math.floor(minutes / 60) % 24 + "h", minutes % 60 + "m"]
+        .filter(part => !part.startsWith("0")).slice(0, 2).join(" ")
+      const label = w.name === "rolling" ? "5 hours" : w.name === "weekly" ? "Weekly" : "Monthly"
+      return `- ${label}: ${w.percent}% used${w.limited ? ", rate-limited" : ""}, resets in ${duration} (${new Date(w.resetsAt).toISOString().slice(0, 16).replace("T", " ")} UTC)`
+    }),
     ...(!windows.length ? ["No allowance windows reported."] : []),
   ].join("\n")
 }
@@ -201,9 +209,9 @@ export function wolfwireCommand(
 ) {
   editor.add({
     name: "wolfwire",
-    description: "Show active key stats: /wolfwire usage, /wolfwire limits, /wolfwire allowance",
+    description: "Show remaining quota and resets. Also: /wolfwire usage, /wolfwire limits, /wolfwire allowance",
     execute: async (invocation) => {
-      const command = invocation.prompt?.text?.trim().toLowerCase() ?? ""
+      const command = invocation.prompt?.text?.trim().toLowerCase() || "allowance"
       if (command !== "usage" && command !== "limits" && command !== "allowance") {
         throw new Error("Use /wolfwire usage or /wolfwire limits. For current windows use /wolfwire allowance.")
       }

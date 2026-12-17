@@ -108,28 +108,25 @@ export default {
             await publish();
             if (!account || signal.aborted)
                 return;
-            const allowance = fetchAllowance(account, signal).then(providerName).catch(() => "Wolfwire");
-            const result = await discover(account.key, signal, account.baseURL).catch(() => undefined);
+            // Publish a single snapshot so pickers see the meters on the first catalog.
+            const [windows, result] = await Promise.all([
+                fetchAllowance(account, signal).catch(() => []),
+                discover(account.key, signal, account.baseURL).catch(() => undefined),
+            ]);
             if (signal.aborted)
                 return;
             if (!sameAccount(account, await active())) {
                 pending = true;
                 return;
             }
+            const name = providerName(windows);
             if (result?.models)
-                inventory = { account, models: result.models, name: inventory?.name ?? "Wolfwire" };
+                inventory = { account, models: result.models, name };
             else if (result?.unauthorized)
                 inventory = undefined;
+            else if (inventory)
+                inventory.name = name;
             await publish();
-            if (!inventory)
-                return;
-            const snapshot = inventory;
-            void allowance.then(async (name) => {
-                if (!sameAccount(account, await active()) || signal.aborted || inventory !== snapshot)
-                    return;
-                snapshot.name = name;
-                await publish();
-            }).catch(() => { }); // Retry on the next refresh without blocking account switches.
         };
         const refresh = async () => {
             pending = true;

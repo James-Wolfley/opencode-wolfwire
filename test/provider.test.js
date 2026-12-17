@@ -106,13 +106,14 @@ test("registers normal key login, updates discovery and transport together, and 
 
   signedIn = true
   events.emit("credential", { type: "credential.updated" })
-  await reloads.next()
+  const [first] = (await reloads.next()).value
+  assert.equal(first.info.name, "Wolfwire  W ◑ 58% left")
   assert.equal(provider.info.id, "wolfwire")
   assert.deepEqual(tools, ["wolfwire_voices", "wolfwire_speech"])
   assert.equal(provider.info.integrationID, "wolfwire")
   assert.equal(provider.info.settings.baseURL, BASE_URL)
   assert.equal(provider.models[0].id, "example-chat")
-  assert.deepEqual((await meters.next()).value, ["Wolfwire ▰▰▰▰▱▱▱▱▱▱ 42% used"])
+  assert.deepEqual((await meters.next()).value, ["Wolfwire  W ◑ 58% left"])
   assert.ok(provider.models.every(model => !model.name.includes("%")))
   assert.deepEqual(provider.sourceConnection, connection)
   assert.ok(!JSON.stringify(provider).includes(key))
