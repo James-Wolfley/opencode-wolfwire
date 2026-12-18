@@ -103,7 +103,7 @@ test("registers normal key login, updates discovery and transport together, and 
       return new Response("unsupported", { status: 404 })
     }
     return Response.json({ data: [{ id: "example-chat" }, { id: "tts", mode: "speech" },
-      { id: "unlimited", protocol: "responses", model_info: { supports_output_limit: false } }] })
+      { id: "unlimited", protocol: "responses", model_info: { supports_output_limit: false, supports_auto_retry: false } }] })
   })
   const dispose = await wolfwire.setup(ctx)
   t.after(dispose)
@@ -138,6 +138,11 @@ test("registers normal key login, updates discovery and transport together, and 
   assert.equal(provider.info.integrationID, "wolfwire")
   assert.equal(provider.info.settings.baseURL, BASE_URL)
   assert.equal(provider.models[0].id, "example-chat")
+  for (const id of ["example-chat", "unlimited"]) {
+    const event = { model: { id }, decision: { retry: true, delay: 1000 } }
+    await hooks.retry(event)
+    assert.equal(event.decision.retry, id === "example-chat")
+  }
   for (const hook of ["context", "compaction"]) {
     const options = { maxTokens: 16384, reasoningEffort: "high" }
     await hooks[hook]({ model: { id: "example-chat" }, options })

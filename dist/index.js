@@ -65,6 +65,10 @@ export default {
         });
         await ctx.command.reload();
         let inventory;
+        await ctx.session.hook("retry", async (event) => {
+            if (inventory?.noRetry.has(event.model.id))
+                event.decision = { retry: false };
+        }, { providerID });
         for (const hook of ["context", "compaction"]) {
             await ctx.session.hook(hook, async ({ model, options }) => {
                 if (inventory?.omitLimit.has(model.id))
@@ -139,7 +143,7 @@ export default {
             }
             const name = providerName(windows);
             if (result?.models)
-                inventory = { account, models: result.models, name, omitLimit: result.omitLimit };
+                inventory = { account, models: result.models, name, omitLimit: result.omitLimit, noRetry: result.noRetry };
             else if (result?.unauthorized)
                 inventory = undefined;
             else if (inventory)

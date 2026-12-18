@@ -36,7 +36,7 @@ function perMillion(value) {
     const rate = typeof value === "number" || typeof value === "string" ? Number(value) * 1_000_000 : 0;
     return (Number.isFinite(rate) && rate >= 0 ? rate : 0);
 }
-export function parseCatalog(payload, omitLimit = new Set()) {
+export function parseCatalog(payload, omitLimit = new Set(), noRetry = new Set()) {
     const { data } = record(payload);
     if (!Array.isArray(data))
         throw new Error("Wolfwire returned an invalid model list");
@@ -111,6 +111,8 @@ export function parseCatalog(payload, omitLimit = new Set()) {
             continue;
         if (info.supports_output_limit === false)
             omitLimit.add(id);
+        if (info.supports_auto_retry === false)
+            noRetry.add(id);
         const levels = strings(info.reasoning_effort_levels, safeID);
         const pricing = record(entry.pricing);
         models.set(id, {
@@ -159,5 +161,6 @@ export async function discover(key, signal, baseURL = BASE_URL) {
         return { unauthorized: response.status === 401 || response.status === 403 };
     }
     const omitLimit = new Set();
-    return { models: parseCatalog(await response.json(), omitLimit), omitLimit };
+    const noRetry = new Set();
+    return { models: parseCatalog(await response.json(), omitLimit, noRetry), omitLimit, noRetry };
 }

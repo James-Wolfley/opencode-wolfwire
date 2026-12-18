@@ -38,7 +38,7 @@ function perMillion(value: unknown): Model.Info["cost"][number]["input"] {
   return (Number.isFinite(rate) && rate >= 0 ? rate : 0) as Model.Info["cost"][number]["input"]
 }
 
-export function parseCatalog(payload: unknown, omitLimit = new Set<string>()): Model.Info[] {
+export function parseCatalog(payload: unknown, omitLimit = new Set<string>(), noRetry = new Set<string>()): Model.Info[] {
   const { data } = record(payload)
   if (!Array.isArray(data)) throw new Error("Wolfwire returned an invalid model list")
 
@@ -111,6 +111,7 @@ export function parseCatalog(payload: unknown, omitLimit = new Set<string>()): M
     }
     if (protocol !== "chat" && protocol !== "messages" && protocol !== "responses") continue
     if (info.supports_output_limit === false) omitLimit.add(id)
+    if (info.supports_auto_retry === false) noRetry.add(id)
     const levels = strings(info.reasoning_effort_levels, safeID)
     const pricing = record(entry.pricing)
     models.set(id, {
@@ -160,5 +161,6 @@ export async function discover(key: string, signal: AbortSignal, baseURL = BASE_
     return { unauthorized: response.status === 401 || response.status === 403 }
   }
   const omitLimit = new Set<string>()
-  return { models: parseCatalog(await response.json(), omitLimit), omitLimit }
+  const noRetry = new Set<string>()
+  return { models: parseCatalog(await response.json(), omitLimit, noRetry), omitLimit, noRetry }
 }
