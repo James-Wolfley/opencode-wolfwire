@@ -1,6 +1,6 @@
 import type { Integration, Model } from "@opencode/plugin"
 import type { Context } from "@opencode/plugin/promise/plugin"
-import { BASE_URL, discover, endpointBaseURL, ID, providerID } from "./catalog.js"
+import { BASE_URL, discover, endpointBaseURL, ID, providerID, type ModelAllowance } from "./catalog.js"
 import { fetchAllowance, providerName, wolfwireCommand } from "./me.js"
 import { speechTools } from "./speech.js"
 
@@ -69,15 +69,14 @@ export default {
     })
     await ctx.command.reload()
 
-    type Windows = Awaited<ReturnType<typeof fetchAllowance>>
     let inventory: { account: Account; models: Model.Info[]; name: string; omitLimit: Set<string>; noRetry: Set<string> } | undefined
-    let meter: { account: Account; windows: Windows; at: number } | undefined
+    let meter: { account: Account; windows: Map<string, ModelAllowance>; at: number } | undefined
     // The desktop gets only the validated allowance, never the connection or key.
     await ctx.rpc?.register({
       id: "wolfwire",
-      methods: { allowance: {
-        input: { type: "object", additionalProperties: false },
-        output: { type: "array", items: {
+      methods: { modelAllowance: {
+        input: { type: "object", required: ["model"], properties: { model: { type: "string" } }, additionalProperties: false },
+        output: { anyOf: [{ const: "uncapped" }, { type: "array", items: {
           type: "object", additionalProperties: false,
           required: ["name", "percent", "limited", "resetsAt"],
           properties: {
@@ -85,15 +84,16 @@ export default {
             percent: { type: "number", minimum: 0, maximum: 100 },
             limited: { type: "boolean" }, resetsAt: { type: "number" },
           },
-        } },
+        } }] },
       } },
       events: {},
     }, {
-      allowance: async () => {
+      modelAllowance: async input => {
         const account = await active().catch(() => undefined)
         const now = Date.now()
         if (!meter || signal.aborted || !sameAccount(account, meter.account) || now - meter.at > 2 * REFRESH_INTERVAL) return []
-        return meter.windows.filter(w => w.resetsAt > now)
+        const value = meter.windows.get((input as { model: string }).model)
+        return value === "uncapped" ? value : value?.filter(w => w.resetsAt > now) ?? []
       },
     })
     await ctx.session.hook("retry", async event => {
@@ -171,7 +171,7 @@ export default {
       if (result?.models) inventory = { account, models: result.models, name, omitLimit: result.omitLimit, noRetry: result.noRetry }
       else if (result?.unauthorized) inventory = undefined
       else if (inventory) inventory.name = name
-      meter = inventory ? { account, windows, at: Date.now() } : undefined
+      meter = result?.models ? { account, windows: result.allowances, at: Date.now() } : undefined
       await publish()
     }
 

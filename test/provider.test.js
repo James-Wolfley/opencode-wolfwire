@@ -31,7 +31,7 @@ test("registers normal key login, updates discovery and transport together, and 
   const ctx = {
     rpc: { async register(def, handlers) {
       assert.equal(def.id, "wolfwire")
-      allowance = handlers.allowance
+      allowance = (model = "example-chat") => handlers.modelAllowance({ model })
     } },
     location: { directory: process.cwd() },
     session: {
@@ -107,8 +107,10 @@ test("registers normal key login, updates discovery and transport together, and 
       } })
       return new Response("unsupported", { status: 404 })
     }
-    return Response.json({ data: [{ id: "example-chat" }, { id: "tts", mode: "speech" },
-      { id: "unlimited", protocol: "responses", model_info: { supports_output_limit: false, supports_auto_retry: false } }] })
+    return Response.json({ data: [{ id: "example-chat", allowance: {
+      weekly: { percent: 17, status: "ok", resetsAt: "2099-01-01T00:00:00Z" },
+    } }, { id: "tts", mode: "speech" },
+      { id: "unlimited", allowance: "uncapped", protocol: "responses", model_info: { supports_output_limit: false, supports_auto_retry: false } }] })
   })
   const dispose = await wolfwire.setup(ctx)
   t.after(dispose)
@@ -156,7 +158,9 @@ test("registers normal key login, updates discovery and transport together, and 
     assert.deepEqual(options, { reasoningEffort: "high" })
   }
   assert.deepEqual((await meters.next()).value, ["Wolfwire    Used:  Week 42%"])
-  assert.deepEqual(await allowance(), [{ name: "weekly", percent: 42, limited: false, resetsAt: Date.parse("2099-01-01T00:00:00Z") }])
+  assert.deepEqual(await allowance(), [{ name: "weekly", percent: 17, limited: false, resetsAt: Date.parse("2099-01-01T00:00:00Z") }])
+  assert.equal(await allowance("unlimited"), "uncapped")
+  assert.deepEqual(await allowance("not-listed"), [])
   assert.ok(provider.models.every(model => !model.name.includes("%")))
   assert.deepEqual(provider.sourceConnection, connection)
   assert.ok(!JSON.stringify(provider).includes(key))

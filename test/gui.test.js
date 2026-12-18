@@ -19,13 +19,16 @@ test("composer meter shows personal windows and drops stale workspace replies", 
   })
   let slot, popover, opened, reply, switched
   const signal = { Connect() {} }
+  let model = { providerId: "another", modelId: "shared" }
+  const calls = []
   const services = {
-    System: { Now: () => 0 }, I18n: { Date: ms => String(ms) },
+    System: { Now: () => 0 },
+    Composer: { Model: () => model, PickerChanged: signal }, Sessions: { RoutedChanged: signal },
     Popover: { Open: args => { opened = args } },
     Models: { Changed: signal },
     Server: {
       Connected: signal, OnEvent: () => ({ Connect(fn) { switched = fn } }),
-      RpcAsync: () => reply,
+      RpcAsync: (id, method, input) => { calls.push([id, method, input.model]); return reply },
     },
   }
   module.exports({
@@ -35,20 +38,35 @@ test("composer meter shows personal windows and drops stale workspace replies", 
   const draw = (server = "local", compact = false) => slot.render({}, { server, compact })
   assert.equal(slot.at, "composer.toolbar")
   assert.equal(draw(), null)
+  assert.equal(jobs.size, 0)
+  model = { providerId: "wolfwire", modelId: "shared" }
+  assert.equal(draw(), null)
   const rows = ["rolling", "weekly", "monthly"].map((name, i) => ({
     name, percent: 20 + i * 30, limited: false, resetsAt: (i + 1) * 3600000,
   }))
   reply = { ok: true, json: { output: rows } }
   await run()
-  assert.equal(draw().props.label, "Wolfwire: 80% used")
-  assert.equal(draw("local", true).children.length, 1)
+  assert.deepEqual(calls, [["wolfwire", "modelAllowance", "shared"]])
+  assert.equal(draw().props.label, "Wolfwire: 5h 20%, Week 50%, Month 80%")
+  assert.equal(draw("local", true).children.length, 4)
+  assert.equal(draw().children[0].props, "wolfwire")
   draw().props.onPress()
   assert.equal(opened.anchorKey, draw().props.key)
   assert.equal(opened.id, popover.id)
   assert.equal(popover.render().children.length, 3)
   rows[0].limited = rows[1].limited = true
   await run()
-  assert.equal(draw().props.label, "Wolfwire: Resets 7200000")
+  assert.equal(draw().props.label, "Wolfwire: 5h 20% limited, Week 50% limited, Month 80%")
+  model = { providerId: "another", modelId: "shared" }
+  assert.equal(popover.render(), null)
+  assert.equal(draw(), null)
+  assert.equal(jobs.size, 0)
+  model = { providerId: "wolfwire", modelId: "second" }
+  assert.equal(draw(), null)
+  reply = { ok: true, json: { output: rows.slice(1) } }
+  await run()
+  assert.equal(calls.at(-1)[2], "second")
+  assert.equal(draw().props.label, "Wolfwire: Week 50% limited, Month 80%")
   const old = run()
   assert.equal(draw("remote"), null)
   await old
@@ -56,6 +74,9 @@ test("composer meter shows personal windows and drops stale workspace replies", 
   await run()
   switched()
   assert.equal(draw("remote"), null)
+  reply = { ok: true, json: { output: "uncapped" } }
+  await run()
+  assert.equal(draw("remote").children[1].props, "No personal cap")
   reply = { ok: false }
   await run()
   assert.equal(draw("remote"), null)

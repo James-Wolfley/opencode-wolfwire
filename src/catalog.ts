@@ -1,4 +1,7 @@
 import type { Model, Provider } from "@opencode/plugin"
+import { parseAllowance } from "./me.js"
+
+export type ModelAllowance = ReturnType<typeof parseAllowance> | "uncapped"
 
 export const ID = "wolfwire"
 export const BASE_URL = "https://inference.jameswolfley.com/v1"
@@ -38,7 +41,8 @@ function perMillion(value: unknown): Model.Info["cost"][number]["input"] {
   return (Number.isFinite(rate) && rate >= 0 ? rate : 0) as Model.Info["cost"][number]["input"]
 }
 
-export function parseCatalog(payload: unknown, omitLimit = new Set<string>(), noRetry = new Set<string>()): Model.Info[] {
+export function parseCatalog(payload: unknown, omitLimit = new Set<string>(), noRetry = new Set<string>(),
+  allowances = new Map<string, ModelAllowance>()): Model.Info[] {
   const { data } = record(payload)
   if (!Array.isArray(data)) throw new Error("Wolfwire returned an invalid model list")
 
@@ -47,6 +51,12 @@ export function parseCatalog(payload: unknown, omitLimit = new Set<string>(), no
     const entry = record(item)
     if (typeof entry.id !== "string" || !safeID.test(entry.id) || models.has(entry.id)) continue
     const id = entry.id as Model.ID
+    if (entry.allowance === "uncapped") {
+      allowances.set(id, "uncapped")
+    } else if (entry.allowance && entry.quota !== "free" && entry.quota !== "unlimited") {
+      const windows = parseAllowance({ usage: record(entry.allowance) })
+      if (windows.length) allowances.set(id, windows)
+    }
     const info = record(entry.model_info)
     const label = typeof entry.name === "string" ? entry.name.trim() : ""
     const name = label && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}%]/u.test(label) ? label : id
@@ -162,5 +172,6 @@ export async function discover(key: string, signal: AbortSignal, baseURL = BASE_
   }
   const omitLimit = new Set<string>()
   const noRetry = new Set<string>()
-  return { models: parseCatalog(await response.json(), omitLimit, noRetry), omitLimit, noRetry }
+  const allowances = new Map<string, ModelAllowance>()
+  return { models: parseCatalog(await response.json(), omitLimit, noRetry, allowances), omitLimit, noRetry, allowances }
 }

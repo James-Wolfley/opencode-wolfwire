@@ -1,3 +1,4 @@
+import { parseAllowance } from "./me.js";
 export const ID = "wolfwire";
 export const BASE_URL = "https://inference.jameswolfley.com/v1";
 export const providerID = ID;
@@ -36,7 +37,7 @@ function perMillion(value) {
     const rate = typeof value === "number" || typeof value === "string" ? Number(value) * 1_000_000 : 0;
     return (Number.isFinite(rate) && rate >= 0 ? rate : 0);
 }
-export function parseCatalog(payload, omitLimit = new Set(), noRetry = new Set()) {
+export function parseCatalog(payload, omitLimit = new Set(), noRetry = new Set(), allowances = new Map()) {
     const { data } = record(payload);
     if (!Array.isArray(data))
         throw new Error("Wolfwire returned an invalid model list");
@@ -46,6 +47,14 @@ export function parseCatalog(payload, omitLimit = new Set(), noRetry = new Set()
         if (typeof entry.id !== "string" || !safeID.test(entry.id) || models.has(entry.id))
             continue;
         const id = entry.id;
+        if (entry.allowance === "uncapped") {
+            allowances.set(id, "uncapped");
+        }
+        else if (entry.allowance && entry.quota !== "free" && entry.quota !== "unlimited") {
+            const windows = parseAllowance({ usage: record(entry.allowance) });
+            if (windows.length)
+                allowances.set(id, windows);
+        }
         const info = record(entry.model_info);
         const label = typeof entry.name === "string" ? entry.name.trim() : "";
         const name = label && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}%]/u.test(label) ? label : id;
@@ -162,5 +171,6 @@ export async function discover(key, signal, baseURL = BASE_URL) {
     }
     const omitLimit = new Set();
     const noRetry = new Set();
-    return { models: parseCatalog(await response.json(), omitLimit, noRetry), omitLimit, noRetry };
+    const allowances = new Map();
+    return { models: parseCatalog(await response.json(), omitLimit, noRetry, allowances), omitLimit, noRetry, allowances };
 }

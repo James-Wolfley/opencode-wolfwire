@@ -51,9 +51,9 @@ If the catalog stays empty, check that Wolfwire is reachable, your key is active
 
 The provider name shows the percentage of your personal allowance used in each window, for example `Wolfwire    Used:  5h 51%   ·   Week 24%   ·   Month 12%`. Use `/wolfwire` for reset times.
 
-OpenCode Desktop 2.6.4 supports an optional **Wolfwire usage** plugin in the composer toolbar. Enable it when Desktop prompts for `server-rpc` access. The dashes show five-hour use and the lower bar shows weekly use. The text shows the highest percentage across all windows or the latest reset blocking requests. Click for individual reset times. Compact layouts show only the bars.
+OpenCode Desktop 2.6.4 supports an optional **Wolfwire usage** plugin in the composer toolbar. Enable it when Desktop prompts for `server-rpc` access. Select a Wolfwire model to see its personal usage bars for 5h, Week and Month. Only applicable windows appear. Click for reset times.
 
-The desktop reads the selected OpenCode server's cached personal allowance once a minute. The gateway key stays on the server. The meter hides when the server lacks the plugin or has no current allowance. The model picker and `/wolfwire` work independently.
+Each authorized `/models` entry may include `allowance` with the same window format as `usage` below, or `"uncapped"` for "No personal cap". Shared limits may still apply. Desktop reads the selected model's cached allowance once a minute. The gateway key stays on the server. Missing or expired data hides the meter. The picker and `/wolfwire` show the default allowance independently, which may differ from the selected model's allowance.
 
 At catalog refresh, `GET /v1/me/allowance` uses the same bearer key and endpoint. Its `usage` object can include `rolling`, `weekly` and `monthly` windows. Each has integer `percent` used from 0 to 100, `status` of `ok` or `rate-limited`, and an ISO timestamp `resetsAt` with time zone. Rate-limited windows show `(limited)` next to the percentage. Missing, invalid and expired windows are omitted. If no valid window is available, the provider reads `Wolfwire`.
 
