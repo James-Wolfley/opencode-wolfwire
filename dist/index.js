@@ -2,6 +2,9 @@ import { BASE_URL, discover, endpointBaseURL, ID, providerID } from "./catalog.j
 import { fetchAllowance, providerName, wolfwireCommand } from "./me.js";
 import { speechTools } from "./speech.js";
 const REFRESH_INTERVAL = 60_000;
+function validSessionID(value) {
+    return typeof value === "string" && /^[!-~]+$/.test(value) && !value.includes(",");
+}
 export default {
     id: "opencode-wolfwire",
     async setup(ctx) {
@@ -36,8 +39,17 @@ export default {
             if (baseURL)
                 return { connection, key: credential.key, baseURL };
         };
-        await ctx.session.hook("model.request", ({ sessionID, headers }) => {
+        await ctx.session.hook("model.request", async ({ sessionID, headers }) => {
+            if (!validSessionID(sessionID))
+                throw new Error("Wolfwire requires a valid session ID.");
+            const session = await ctx.session.get({ sessionID }).catch(() => undefined);
+            if (session?.id !== sessionID)
+                throw new Error("Wolfwire could not verify the current session.");
+            const affinity = session.parentID ?? (session.fork == null ? session.id : session.fork.sessionID);
+            if (!validSessionID(affinity))
+                throw new Error("Wolfwire requires a valid session affinity.");
             headers["x-wolfwire-session"] = sessionID;
+            headers["x-wolfwire-affinity"] = affinity;
         }, { providerID });
         await ctx.command.transform((editor) => {
             if (signal.aborted)

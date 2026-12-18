@@ -50,6 +50,7 @@ for (const [protocol, path] of Object.entries({ decisions: "systemone", embeddin
     assert.equal(request.headers.get("content-type"), "application/json")
     assert.equal(request.headers.has("x-api-key"), false)
     assert.equal(request.headers.has("x-wolfwire-session"), false)
+    assert.equal(request.headers.has("x-wolfwire-affinity"), false)
     assert.deepEqual(await request.json(), decision
       ? { model: "demo", state: "Hello", questions: { match: { type: "noul", instructions: "Greeting?" } } }
       : { model: "demo", encoding_format: "float", input: ["Hello"], dimensions: 2 })

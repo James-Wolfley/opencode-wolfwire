@@ -17,9 +17,22 @@ test("registers normal key login, updates discovery and transport together, and 
   let commands
   let renderCommands
   let requestHook
+  const sessions = new Map([
+    ["root", { id: "root" }],
+    ["child-a", { id: "child-a", parentID: "root" }],
+    ["child-b", { id: "child-b", parentID: "root", fork: { sessionID: "other" } }],
+    ["fork", { id: "fork", fork: { sessionID: "child-a" } }],
+    ["mismatch", { id: "other" }],
+    ["broken-fork", { id: "broken-fork", fork: {} }],
+    ["invalid", { id: "invalid", parentID: "a,b" }],
+  ])
   const ctx = {
     location: { directory: process.cwd() },
     session: {
+      async get({ sessionID }) {
+        if (sessionID === "failed") throw new Error("private lookup details")
+        return sessions.get(sessionID)
+      },
       synthetic: async () => {},
       async hook(name, callback, options) {
         assert.equal(name, "model.request")
@@ -93,10 +106,20 @@ test("registers normal key login, updates discovery and transport together, and 
   const dispose = await wolfwire.setup(ctx)
   t.after(dispose)
   assert.deepEqual(commands, ["wolfwire"])
-  for (const sessionID of ["session-a", "session-a", "session-b"]) {
+  for (const [sessionID, affinity] of [
+    ["root", "root"], ["child-a", "root"], ["child-b", "root"],
+    ["fork", "child-a"], ["child-a", "root"],
+  ]) {
     const headers = { existing: "value" }
-    requestHook({ sessionID, headers })
-    assert.deepEqual(headers, { existing: "value", "x-wolfwire-session": sessionID })
+    await requestHook({ sessionID, headers })
+    assert.deepEqual(headers, {
+      existing: "value", "x-wolfwire-session": sessionID, "x-wolfwire-affinity": affinity,
+    })
+  }
+  for (const sessionID of ["failed", "missing", "mismatch", "broken-fork", "invalid", "bad id"]) {
+    const headers = { existing: "value" }
+    await assert.rejects(requestHook({ sessionID, headers }), /^Error: Wolfwire /)
+    assert.deepEqual(headers, { existing: "value" })
   }
   const meters = on(events, "meter", { signal: AbortSignal.timeout(5_000) })
   t.after(() => meters.return())

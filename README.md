@@ -41,7 +41,9 @@ The gateway's `model_info` supplies `context_window`, `max_input_tokens`, `max_o
 
 Both non-chat adapters POST JSON with `model` set to the catalog ID. Embeddings sends a text `input` array, `encoding_format: "float"` and optional `dimensions`. Decisions sends `state` and a `questions` object keyed by question name. Predicate questions use `type: "noul"`. These standalone calls carry no conversation header.
 
-Conversation requests send the OpenCode session ID as `x-wolfwire-session` across turns and retries. OpenCode handles streaming, tools, prompt caching, errors and retry timing. Messages uses adaptive thinking and `output_config.effort` for enabled reasoning levels. Responses uses `reasoning.effort`, `store: false` and encrypted reasoning replay. Chat uses `reasoning_effort` and `reasoning_content`.
+Conversation requests send the current OpenCode session ID as `x-wolfwire-session` across turns and retries. For cache affinity, `x-wolfwire-affinity` carries the parent ID, the fork source ID if there is no parent, or the current ID for a root session. If OpenCode cannot verify the session, Wolfwire stops the request locally.
+
+OpenCode handles streaming, tools, prompt caching, errors and retry timing. Messages uses adaptive thinking and `output_config.effort` for enabled reasoning levels. Responses uses `reasoning.effort`, `store: false` and encrypted reasoning replay. Chat uses `reasoning_effort` and `reasoning_content`.
 
 If the catalog stays empty, check that Wolfwire is reachable, your key is active, and a workload is running. Reconnect through OpenCode if you need to replace the key.
 
