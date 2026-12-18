@@ -43,6 +43,8 @@ export default {
       if (baseURL) return { connection, key: credential.key, baseURL }
     }
     type Account = NonNullable<Awaited<ReturnType<typeof active>>>
+    const sameAccount = (left?: Account, right?: Account) =>
+      left?.connection.id === right?.connection.id && left?.key === right?.key && left?.baseURL === right?.baseURL
 
     await ctx.session.hook("model.request", async ({ sessionID, headers }) => {
       if (!validSessionID(sessionID)) throw new Error("Wolfwire requires a valid session ID.")
@@ -67,7 +69,33 @@ export default {
     })
     await ctx.command.reload()
 
+    type Windows = Awaited<ReturnType<typeof fetchAllowance>>
     let inventory: { account: Account; models: Model.Info[]; name: string; omitLimit: Set<string>; noRetry: Set<string> } | undefined
+    let meter: { account: Account; windows: Windows; at: number } | undefined
+    // The desktop gets only the validated allowance, never the connection or key.
+    await ctx.rpc?.register({
+      id: "wolfwire",
+      methods: { allowance: {
+        input: { type: "object", additionalProperties: false },
+        output: { type: "array", items: {
+          type: "object", additionalProperties: false,
+          required: ["name", "percent", "limited", "resetsAt"],
+          properties: {
+            name: { enum: ["rolling", "weekly", "monthly"] },
+            percent: { type: "number", minimum: 0, maximum: 100 },
+            limited: { type: "boolean" }, resetsAt: { type: "number" },
+          },
+        } },
+      } },
+      events: {},
+    }, {
+      allowance: async () => {
+        const account = await active().catch(() => undefined)
+        const now = Date.now()
+        if (!meter || signal.aborted || !sameAccount(account, meter.account) || now - meter.at > 2 * REFRESH_INTERVAL) return []
+        return meter.windows.filter(w => w.resetsAt > now)
+      },
+    })
     await ctx.session.hook("retry", async event => {
       if (inventory?.noRetry.has(event.model.id)) event.decision = { retry: false }
     }, { providerID })
@@ -97,9 +125,6 @@ export default {
       })
     })
 
-    const sameAccount = (left?: Account, right?: Account) =>
-      left?.connection.id === right?.connection.id && left?.key === right?.key && left?.baseURL === right?.baseURL
-
     await ctx.tool.transform(editor => {
       if (signal.aborted || !inventory?.models.some(model => model.type === "speech")) return
       const account = inventory.account
@@ -125,7 +150,10 @@ export default {
     const refreshOnce = async () => {
       const account = await active()
       if (signal.aborted) return
-      if (!sameAccount(account, inventory?.account)) inventory = undefined
+      if (!sameAccount(account, inventory?.account)) {
+        inventory = undefined
+        meter = undefined
+      }
       await publish()
       if (!account || signal.aborted) return
 
@@ -143,6 +171,7 @@ export default {
       if (result?.models) inventory = { account, models: result.models, name, omitLimit: result.omitLimit, noRetry: result.noRetry }
       else if (result?.unauthorized) inventory = undefined
       else if (inventory) inventory.name = name
+      meter = inventory ? { account, windows, at: Date.now() } : undefined
       await publish()
     }
 
@@ -170,7 +199,10 @@ export default {
       try {
         for await (const event of ctx.event.subscribe({ signal })) {
           if (event.type === "credential.updated" ||
-            (event.type === "credential.switched" && event.data.integrationID === ID)) void refresh()
+            (event.type === "credential.switched" && event.data.integrationID === ID)) {
+            meter = undefined
+            void refresh()
+          }
         }
       } catch {
         // Polling still refreshes the catalog if the event stream closes.
@@ -180,6 +212,7 @@ export default {
       controller.abort()
       clearInterval(timer)
       inventory = undefined
+      meter = undefined
     }
   },
 }

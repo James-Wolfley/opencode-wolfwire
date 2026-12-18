@@ -39,6 +39,7 @@ export default {
             if (baseURL)
                 return { connection, key: credential.key, baseURL };
         };
+        const sameAccount = (left, right) => left?.connection.id === right?.connection.id && left?.key === right?.key && left?.baseURL === right?.baseURL;
         await ctx.session.hook("model.request", async ({ sessionID, headers }) => {
             if (!validSessionID(sessionID))
                 throw new Error("Wolfwire requires a valid session ID.");
@@ -65,6 +66,32 @@ export default {
         });
         await ctx.command.reload();
         let inventory;
+        let meter;
+        // The desktop gets only the validated allowance, never the connection or key.
+        await ctx.rpc?.register({
+            id: "wolfwire",
+            methods: { allowance: {
+                    input: { type: "object", additionalProperties: false },
+                    output: { type: "array", items: {
+                            type: "object", additionalProperties: false,
+                            required: ["name", "percent", "limited", "resetsAt"],
+                            properties: {
+                                name: { enum: ["rolling", "weekly", "monthly"] },
+                                percent: { type: "number", minimum: 0, maximum: 100 },
+                                limited: { type: "boolean" }, resetsAt: { type: "number" },
+                            },
+                        } },
+                } },
+            events: {},
+        }, {
+            allowance: async () => {
+                const account = await active().catch(() => undefined);
+                const now = Date.now();
+                if (!meter || signal.aborted || !sameAccount(account, meter.account) || now - meter.at > 2 * REFRESH_INTERVAL)
+                    return [];
+                return meter.windows.filter(w => w.resetsAt > now);
+            },
+        });
         await ctx.session.hook("retry", async (event) => {
             if (inventory?.noRetry.has(event.model.id))
                 event.decision = { retry: false };
@@ -95,7 +122,6 @@ export default {
                 sourceConnection: inventory.account.connection,
             });
         });
-        const sameAccount = (left, right) => left?.connection.id === right?.connection.id && left?.key === right?.key && left?.baseURL === right?.baseURL;
         await ctx.tool.transform(editor => {
             if (signal.aborted || !inventory?.models.some(model => model.type === "speech"))
                 return;
@@ -125,8 +151,10 @@ export default {
             const account = await active();
             if (signal.aborted)
                 return;
-            if (!sameAccount(account, inventory?.account))
+            if (!sameAccount(account, inventory?.account)) {
                 inventory = undefined;
+                meter = undefined;
+            }
             await publish();
             if (!account || signal.aborted)
                 return;
@@ -148,6 +176,7 @@ export default {
                 inventory = undefined;
             else if (inventory)
                 inventory.name = name;
+            meter = inventory ? { account, windows, at: Date.now() } : undefined;
             await publish();
         };
         const refresh = async () => {
@@ -176,8 +205,10 @@ export default {
             try {
                 for await (const event of ctx.event.subscribe({ signal })) {
                     if (event.type === "credential.updated" ||
-                        (event.type === "credential.switched" && event.data.integrationID === ID))
+                        (event.type === "credential.switched" && event.data.integrationID === ID)) {
+                        meter = undefined;
                         void refresh();
+                    }
                 }
             }
             catch {
@@ -188,6 +219,7 @@ export default {
             controller.abort();
             clearInterval(timer);
             inventory = undefined;
+            meter = undefined;
         };
     },
 };

@@ -6,11 +6,13 @@
   "license": "UNLICENSED",
   "type": "module",
   "exports": {
-    ".": "./index.js"
+    ".": "./index.js",
+    "./gui-experimental": "./gui/plugin.toml"
   },
   "files": [
     "index.js",
-    "dist"
+    "dist",
+    "gui"
   ],
   "scripts": {
     "compile": "tsc",

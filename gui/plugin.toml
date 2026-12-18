@@ -1,0 +1,7 @@
+id = "wolfwire-meter"
+name = "Wolfwire usage"
+version = "0.1.0"
+contract = "1.22"
+description = "Personal Wolfwire allowance and reset times in the composer toolbar"
+entry = "init.js"
+capabilities = ["server-rpc"]

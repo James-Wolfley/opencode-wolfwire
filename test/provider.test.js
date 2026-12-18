@@ -17,6 +17,7 @@ test("registers normal key login, updates discovery and transport together, and 
   let commands
   let renderCommands
   let requestHook
+  let allowance
   const hooks = {}
   const sessions = new Map([
     ["root", { id: "root" }],
@@ -28,6 +29,10 @@ test("registers normal key login, updates discovery and transport together, and 
     ["invalid", { id: "invalid", parentID: "a,b" }],
   ])
   const ctx = {
+    rpc: { async register(def, handlers) {
+      assert.equal(def.id, "wolfwire")
+      allowance = handlers.allowance
+    } },
     location: { directory: process.cwd() },
     session: {
       async get({ sessionID }) {
@@ -151,11 +156,13 @@ test("registers normal key login, updates discovery and transport together, and 
     assert.deepEqual(options, { reasoningEffort: "high" })
   }
   assert.deepEqual((await meters.next()).value, ["Wolfwire    Used:  Week 42%"])
+  assert.deepEqual(await allowance(), [{ name: "weekly", percent: 42, limited: false, resetsAt: Date.parse("2099-01-01T00:00:00Z") }])
   assert.ok(provider.models.every(model => !model.name.includes("%")))
   assert.deepEqual(provider.sourceConnection, connection)
   assert.ok(!JSON.stringify(provider).includes(key))
 
   endpoint = "https://gateway.example.com"
+  assert.deepEqual(await allowance(), [])
   events.emit("credential", { type: "credential.updated" })
   assert.deepEqual((await reloads.next()).value, [undefined])
   const [updated] = (await reloads.next()).value
@@ -165,6 +172,7 @@ test("registers normal key login, updates discovery and transport together, and 
   assert.deepEqual(updated.sourceConnection, connection)
 
   signedIn = false
+  assert.deepEqual(await allowance(), [])
   events.emit("credential", { type: "credential.updated" })
   await reloads.next()
   assert.equal(provider, undefined)
