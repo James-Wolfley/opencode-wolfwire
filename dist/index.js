@@ -65,6 +65,12 @@ export default {
         });
         await ctx.command.reload();
         let inventory;
+        for (const hook of ["context", "compaction"]) {
+            await ctx.session.hook(hook, async ({ model, options }) => {
+                if (inventory?.omitLimit.has(model.id))
+                    delete options.maxTokens;
+            }, { providerID });
+        }
         let published = "";
         let publishedName;
         let pending = false;
@@ -133,7 +139,7 @@ export default {
             }
             const name = providerName(windows);
             if (result?.models)
-                inventory = { account, models: result.models, name };
+                inventory = { account, models: result.models, name, omitLimit: result.omitLimit };
             else if (result?.unauthorized)
                 inventory = undefined;
             else if (inventory)

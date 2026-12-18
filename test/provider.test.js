@@ -17,6 +17,7 @@ test("registers normal key login, updates discovery and transport together, and 
   let commands
   let renderCommands
   let requestHook
+  const hooks = {}
   const sessions = new Map([
     ["root", { id: "root" }],
     ["child-a", { id: "child-a", parentID: "root" }],
@@ -35,8 +36,8 @@ test("registers normal key login, updates discovery and transport together, and 
       },
       synthetic: async () => {},
       async hook(name, callback, options) {
-        assert.equal(name, "model.request")
         assert.deepEqual(options, { providerID: "wolfwire" })
+        if (name !== "model.request") return void (hooks[name] = callback)
         requestHook = callback
       },
     },
@@ -101,7 +102,8 @@ test("registers normal key login, updates discovery and transport together, and 
       } })
       return new Response("unsupported", { status: 404 })
     }
-    return Response.json({ data: [{ id: "example-chat" }, { id: "tts", mode: "speech" }] })
+    return Response.json({ data: [{ id: "example-chat" }, { id: "tts", mode: "speech" },
+      { id: "unlimited", protocol: "responses", model_info: { supports_output_limit: false } }] })
   })
   const dispose = await wolfwire.setup(ctx)
   t.after(dispose)
@@ -136,6 +138,13 @@ test("registers normal key login, updates discovery and transport together, and 
   assert.equal(provider.info.integrationID, "wolfwire")
   assert.equal(provider.info.settings.baseURL, BASE_URL)
   assert.equal(provider.models[0].id, "example-chat")
+  for (const hook of ["context", "compaction"]) {
+    const options = { maxTokens: 16384, reasoningEffort: "high" }
+    await hooks[hook]({ model: { id: "example-chat" }, options })
+    assert.equal(options.maxTokens, 16384)
+    await hooks[hook]({ model: { id: "unlimited" }, options })
+    assert.deepEqual(options, { reasoningEffort: "high" })
+  }
   assert.deepEqual((await meters.next()).value, ["Wolfwire    Used:  Week 42%"])
   assert.ok(provider.models.every(model => !model.name.includes("%")))
   assert.deepEqual(provider.sourceConnection, connection)
